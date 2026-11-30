@@ -440,6 +440,11 @@ function nameKey(name) {
 const plainName = (c) => c.name.replace(/\s*\((Overnumbered|Alternate Art|Signature|Metal)\)\s*$/, "");
 
 let setOrder = [], cards = [], sets = [], byId = {}, COLS, ROWS, BUILD = "", prices = {}, pricesDate = null, user = null, flushTimer;
+// Builds before 30 Nov listed five Radiance K/DA cards twice; aliases maps each
+// old duplicate id to the real card (build.py). A count saved under an old id
+// shows on the real card; loading never rewrites it, and it is only folded in
+// when you next change that card yourself (aliasCounts, flush).
+let aliases = {}, aliasCounts = {};
 let sessionKnown = false, loadedOnce = false;  // has auth answered; has this visit loaded from Supabase
 let decksError = null;                         // why decks didn't load on the last attempt, if they didn't
 const printings = {};  // name key -> every printing, in collector order
@@ -1273,7 +1278,7 @@ async function openFriend(id) {
   friend.loaded = false;  // always fresh: their collection may have changed
   renderFriend();
   if (!user || !sb) return;
-  try { friend.cards = await fetchOwned(id); friend.loaded = true; friend.error = null; }
+  try { friend.cards = (await fetchOwned(id)).rows; friend.loaded = true; friend.error = null; }
   catch (e) { friend.error = e.code ? e.message : "no connection"; }
   renderFriend();
 }
@@ -1443,7 +1448,12 @@ async function flush() {
   const deletes = [...decks].filter(([, d]) => !d).map(([id]) => id);
   let error;
   try {
-    if (owned.size) ({ error } = await sb.from("owned").upsert([...owned].map(([card_id, n]) => ({ user_id: uid, card_id, n }))));
+    // A card whose count partly sits under an old duplicate id: the same request
+    // zeroes that row, so the total you see is the total stored, counted once.
+    const merged = Object.keys(aliasCounts).filter((a) => owned.has(aliases[a]));
+    const rows = [...[...owned].map(([card_id, n]) => ({ user_id: uid, card_id, n })), ...merged.map((card_id) => ({ user_id: uid, card_id, n: 0 }))];
+    if (owned.size) ({ error } = await sb.from("owned").upsert(rows));
+    if (!error) for (const a of merged) delete aliasCounts[a];
     if (!error && upserts.length) ({ error } = await sb.from("decks").upsert(upserts));
     if (!error && deletes.length) ({ error } = await sb.from("decks").delete().in("id", deletes));
   } catch (e) {
@@ -1481,12 +1491,16 @@ async function flush() {
 // account is always named. Keyset paging: the API caps a response at 1000
 // rows, and offset paging would skip a row if another device zeroed one mid-read.
 async function fetchOwned(uid) {
-  const rows = {};
+  const rows = {}, folded = {};  // folded: old duplicate id -> copies saved under it
   for (let last = ""; ;) {
     const { data, error } = await sb.from("owned").select("card_id,n").eq("user_id", uid).gt("n", 0).gt("card_id", last).order("card_id").limit(1000);
     if (error) throw error;
-    for (const r of data) rows[r.card_id] = r.n;
-    if (data.length < 1000) return rows;
+    for (const r of data) {
+      const id = aliases[r.card_id] || r.card_id;
+      if (id !== r.card_id) folded[r.card_id] = r.n;
+      rows[id] = (rows[id] || 0) + r.n;
+    }
+    if (data.length < 1000) return { rows, folded };
     last = data[data.length - 1].card_id;
   }
 }
@@ -1494,7 +1508,7 @@ async function fetchOwned(uid) {
 async function load() {
   if (!user) return;
   let owned;
-  try { owned = await fetchOwned(user.id); } catch (error) { return loadFailed(error); }
+  try { ({ rows: owned, folded: aliasCounts } = await fetchOwned(user.id)); } catch (error) { return loadFailed(error); }
   // Decks are a separate table: if they can't load (say the decks part of
   // supabase.sql was never run), the collection must still work.
   const { data: decks, error } = await sb.from("decks").select("id,name,legend,champion,cards,updated_at").limit(1000);
@@ -1629,6 +1643,7 @@ async function boot() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     ({ cards, sets } = data);
+    aliases = data.aliases || {};
     BUILD = data.build || "";
     [, , COLS, ROWS] = data.tile;
     // Newest set first: it's the one being opened. Promos and small releases stay last.
@@ -1640,6 +1655,9 @@ async function boot() {
   }
   cards.forEach((c, i) => {
     c.i = i; byId[c.id] = c;
+  });
+  for (const [old, id] of Object.entries(aliases)) if (byId[id]) byId[old] = byId[id];  // decks and trades saved with an old id
+  cards.forEach((c) => {
     const k = nameKey(c.name);
     (printings[k] ||= []).push(c);
     if (!firstOf[k] || (firstOf[k].variant && !c.variant)) firstOf[k] = c;  // decks use the standard printing

@@ -8,6 +8,7 @@ window.__latency = 50; window.__fail = false; window.__signOutFail = false; wind
 window.__db = [
   { user_id: "u1", card_id: "ogn-001-298", n: 2 },
   ...Array.from({ length: 1200 }, (_, i) => ({ user_id: "u1", card_id: "x" + String(i).padStart(4, "0"), n: 1 })),
+  { user_id: "u1", card_id: "rad-sp4-005|k-da-special-art-card", n: 1 },  // saved under an id later merged into rad-sp4-005
   { user_id: "u2", card_id: "ogn-002-298", n: 2 },  // a friend's collection
   { user_id: "u2", card_id: "ogn-003-298", n: 1 },
 ];

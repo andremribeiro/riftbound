@@ -86,7 +86,10 @@ function legalDeck() {
       add.click();
       await sleep(1000);
       ok("taps before the first load on a new device are ignored", qty(c) === 2 && server() === 2 && __calls === 0);
-      ok("loads all 1201 saved rows across 1000-row pages", Object.keys(saved).length === 1201);
+      ok("loads all 1202 saved rows across 1000-row pages", Object.keys(saved).length === 1202);
+      const kda = byId["rad-sp4-005"], oldRow = () => __db.find((r) => r.card_id === "rad-sp4-005|k-da-special-art-card");
+      ok("a count saved under an old duplicate id shows on the real card, and loading writes nothing",
+        qty(kda) === 1 && oldRow().n === 1 && !__db.some((r) => r.card_id === "rad-sp4-005") && __calls === 0);
 
       add.click(); add.click(); add.click();
       await sleep(1000);
@@ -94,11 +97,11 @@ function legalDeck() {
       ok("the tile shows the count", c.t.qty.textContent === "5" && !c.t.tile.classList.contains("missing"));
       const expected = cards.reduce((sum, x) => sum + qty(x) * (prices[x.id] || 0), 0);
       ok("the value counter is copies times trend price", prices[c.id] > 0 && !$("#worth").hidden && $("#worth-value").textContent === euro(expected)
-        && Math.abs(expected - 5 * prices[c.id]) < 1e-9);
-      ok("the shown count follows taps", $("#count").textContent.endsWith(", 1 owned"));
+        && Math.abs(expected - 5 * prices[c.id] - prices[kda.id]) < 1e-9);  // plus the K/DA card saved under its old id
+      ok("the shown count follows taps", $("#count").textContent.endsWith(", 2 owned"));  // this card and the K/DA one
       const chip = (key, value) => document.querySelector(`#filter-groups .chip[data-key="${key}"][data-value="${value}"]`).click();
       chip("show", "spares");
-      ok("Spares shows copies beyond a playset", !c.t.tile.hidden && $("#count").textContent.startsWith("1 card with spares, 2 spare copies"));
+      ok("Spares shows copies beyond a playset", !c.t.tile.hidden && kda.t.tile.hidden && $("#count").textContent.startsWith("1 card with spares, 2 spare copies"));
       chip("show", "missing");
       $("#export-wants").click();
       const parts = [...document.querySelectorAll("#export-body textarea")].map((t) => t.value.split("\n"));
@@ -164,6 +167,10 @@ function legalDeck() {
       window.confirm = () => true;
       $("#delete-deck").click(); await sleep(1000);
       ok("deleting a deck removes it", !__decks.some((x) => x.id === id) && location.hash === "#decks" && !deckOf(id));
+
+      kda.t.add.click(); await sleep(1000);
+      ok("changing that card keeps the total and folds the old row in once",
+        qty(kda) === 2 && __db.find((r) => r.card_id === "rad-sp4-005" && r.user_id === "u1")?.n === 2 && oldRow().n === 0);
 
       // Friends and trades
       location.hash = "friends"; await sleep(300);
