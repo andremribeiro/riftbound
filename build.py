@@ -154,31 +154,43 @@ TCG = "https://tcgcsv.com/tcgplayer/89"  # TCGplayer's Riftbound catalogue, mirr
 IMPLIED = {"signature", "overnumbered", "alternate art"}  # labels the collector number already encodes
 
 
-def tcg_cards(known_ids, known_tcg):
+def tcg_cards(known_ids, known_tcg, fetch=get_json):
     """Printings TCGplayer lists that neither Riftcodex nor Riot's gallery has:
     some sets' runes and tokens, signature legends, tournament promos (Top 8,
     Champion), oversized cards and small releases. Ids follow Riftcodex's
     pattern (set-number[-total]), so a card Riftcodex adds later keeps its id;
     a printing label the number doesn't encode ("Oversized", "Top 8") is
-    appended the way Riftcodex appends "|metal"."""
+    appended the way Riftcodex appends "|metal".
+
+    A labelled product that is TCGplayer's only product with a number we
+    already have is that same card under a descriptive label ("Kai'Sa, Rebel
+    (K/DA Special Art Card)" is rad-sp4-005), not a second printing. Builds
+    before this rule listed such cards twice; aliases maps each of those old
+    ids to the card, so counts saved against them still show."""
     ext = lambda p: {e["name"]: e["value"] for e in p.get("extendedData", [])}
-    cards, sets, used = [], {}, set(known_ids)
-    for g in get_json(f"{TCG}/groups")["results"]:
+    cards, sets, used, aliases = [], {}, set(known_ids), {}
+    for g in fetch(f"{TCG}/groups")["results"]:
         abbr = re.sub(r"[^A-Z0-9]", "", g["abbreviation"].upper())
-        for p in get_json(f"{TCG}/{g['groupId']}/products")["results"]:
+        parsed, per_base = [], {}  # per_base counts every TCGplayer product with that number, ones we have included
+        for p in fetch(f"{TCG}/{g['groupId']}/products")["results"]:
             e = ext(p)
-            if not e.get("Number") or str(p["productId"]) in known_tcg:
-                continue  # sealed product, or a card Riftcodex already has
+            if not e.get("Number"):
+                continue  # sealed product
             front, _, back = e["Number"].lower().replace(" ", "").partition("//")  # double-sided tokens: "t01//t05"
             n, _, total = front.partition("/")
+            base = f"{abbr.lower()}-{n}" + (f"-{total}" if total else "") + (f"-{back}" if back else "")
+            per_base[base] = per_base.get(base, 0) + 1
+            if str(p["productId"]) not in known_tcg:  # Riftcodex already has the ones it knows the id of
+                parsed.append((p, e, n, base))
+        for p, e, n, base in parsed:
             m = re.match(r"(.*?)\s*\(([^)]*)\)\s*$", p["name"])
             name, label = (m.group(1), m.group(2)) if m else (p["name"], "")
             if label.lower() == n or label.lower() in IMPLIED:
                 label = ""  # "Fury Rune (R01a)", "(Signature)": already in the number
-            key = f"{abbr.lower()}-{n}" + (f"-{total}" if total else "") + (f"-{back}" if back else "")
-            if label:
-                key += "|" + re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
-            elif key in known_ids:
+            key = base + ("|" + re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-") if label else "")
+            if base in known_ids and (not label or per_base[base] == 1):
+                if label:
+                    aliases[key] = base
                 continue  # the same card, just without a TCGplayer id on our side
             if key in used:
                 key += f"|tcg{p['productId']}"
@@ -204,7 +216,7 @@ def tcg_cards(known_ids, known_tcg):
                 "metadata": {"clean_name": name, "alternate_art": False, "overnumbered": False, "signature": False, "label": label},
             })
             sets[abbr] = {"set_id": abbr, "name": g["name"], "published_on": g["publishedOn"][:10], "main": False}
-    return cards, sets
+    return cards, sets, aliases
 
 
 def main(out):
@@ -228,7 +240,7 @@ def main(out):
     raw = [c for c in raw if c["metadata"]["clean_name"] or c["riftbound_id"] not in curated]
     for c in raw:
         c["key"] = c["riftbound_id"] + ("|metal" if c["name"].endswith("(Metal)") else "")
-    more, more_sets = tcg_cards({c["key"] for c in raw}, known_tcg)
+    more, more_sets, aliases = tcg_cards({c["key"] for c in raw}, known_tcg)
     raw += more
     sets += [s for k, s in more_sets.items() if k not in {x["set_id"] for x in sets}]
     print(f"from TCGplayer: {len(more)} printings missing elsewhere")
@@ -330,7 +342,8 @@ def main(out):
     with open(out / "cards.json", "w") as fh:
         # The page adds the build id to sheet URLs, so a phone never pairs new card data with cached old sheets.
         build_id = hashlib.sha1("\n".join(c["id"] for c in cards).encode()).hexdigest()[:10]
-        fh.write('{"build":"%s","sets":' % build_id + json.dumps(set_meta) + ',"tile":[%d,%d,%d,%d],"cards":[\n' % (TILE_W, TILE_H, COLS, ROWS))
+        fh.write('{"build":"%s","sets":' % build_id + json.dumps(set_meta) + ',"aliases":' + json.dumps(aliases)
+                 + ',"tile":[%d,%d,%d,%d],"cards":[\n' % (TILE_W, TILE_H, COLS, ROWS))
         fh.write(",\n".join(json.dumps(c, ensure_ascii=False) for c in cards))
         fh.write("\n]}\n")
     print(f"{len(cards)} cards, {len(set_meta)} sets, {-(-len(cards) // PER_SHEET)} sheets, "
