@@ -8,10 +8,15 @@ Cardmarket publishes the price guide once a day and its files carry no CORS
 headers, so the page can't fetch them itself. The product list has names and
 expansions but no collector numbers, so cards are matched by name within the
 expansion that shares the most names with each set. Alternate printings share a
-name; when Cardmarket lists as many products under a name as the set has cards,
-they are paired in order (collector number against product id, which follows
-the order Cardmarket added them). Anything ambiguous is left without a price
-rather than given a wrong one.
+name, so they are paired in rarity order against product ids, which follow the
+order Cardmarket added them. Cardmarket keeps adding printings to a set's
+expansion after release (Origins' Ahri, Nine-Tailed Fox has five, three from
+release), so when the counts differ, ours are matched against the products
+added at release instead (within RELEASE_DAYS of that name's first product),
+again only when the counts agree. A group our data names inconsistently can
+miss a printing, so "the earliest products" is not enough on its own. A
+pairing that prices the standard card far above its variants is dropped too:
+anything ambiguous is left without a price rather than given a wrong one.
 """
 
 import json
@@ -26,6 +31,7 @@ from pathlib import Path
 CM = "https://downloads.s3.cardmarket.com/productCatalog"
 GAME = 22  # Riftbound's game id on Cardmarket
 RANK = {"": 0, "Alt art": 1, "Overnumbered": 2, "Signature": 3}
+RELEASE_DAYS = 30  # a set's printings are listed within days of release; reprints come months later
 
 
 def get_json(url, tries=3):
@@ -41,12 +47,15 @@ def get_json(url, tries=3):
 
 
 def norm(name):
-    name = re.sub(r"\s*\((overnumbered|alternate art|signature)\)\s*$", "", name.lower())
+    # Cardmarket's names carry no brackets, so a bracketed suffix on ours
+    # ("(Signature)", "(Ultimate)") can only keep a printing out of its group.
+    name = re.sub(r"(\s*\([^)]*\))+\s*$", "", name.lower())
     return re.sub(r"\s+", " ", name.replace(" - ", ", ")).strip()
 
 
 def pair(cards, products, trend):
-    """{card id: product id} for every name both sides list the same number of times."""
+    """{card id: product id} for every name both sides list the same number of
+    times, counting either all of Cardmarket's products or the ones from release."""
     ours, theirs, out = defaultdict(list), defaultdict(list), {}
     for c in cards:
         ours[norm(c["name"])].append(c)
@@ -58,6 +67,10 @@ def pair(cards, products, trend):
         # order alone puts a signature (229*) before its overnumbered twin (229).
         cs = sorted(cs, key=lambda c: RANK.get(c["variant"], len(RANK)))
         ps = sorted(theirs.get(name, []), key=lambda p: p["idProduct"])
+        if len(ps) != len(cs) and ps:
+            added = lambda p: datetime.fromisoformat(p["dateAdded"])
+            first = min(added(p) for p in ps)
+            ps = [p for p in ps if (added(p) - first).days <= RELEASE_DAYS]
         if len(ps) != len(cs):
             continue
         pairs = list(zip(cs, ps))
