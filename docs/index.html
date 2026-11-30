@@ -313,6 +313,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
       <div class="worth" id="worth" hidden>
         <span class="worth-value" id="worth-value"></span>
         <span class="worth-label" id="worth-label"></span>
+        <button type="button" class="link worth-label" id="show-unpriced" hidden>Show which</button>
       </div>
     </div>
     <div class="toolbar">
@@ -611,7 +612,7 @@ function buildCollection() {
 
   const groups = [
     ["sort", "Sort by", SORTS],
-    ["show", "Show", [["all", "All cards"], ["owned", "Owned"], ["missing", "Missing"], ["spares", "Spares"]]],
+    ["show", "Show", [["all", "All cards"], ["owned", "Owned"], ["missing", "Missing"], ["spares", "Spares"], ["unpriced", "Owned, no price"]]],
     ["rarity", "Rarity", [["", "Any"], ...RARITIES.map((r) => [r, r])]],
     ["domain", "Domain", [["", "Any"], ...DOMAINS.map((d) => [d, d])]],
     ["type", "Card type", [["", "Any"], ...TYPES.map((t) => [t, t])]],
@@ -636,6 +637,11 @@ function buildCollection() {
     applyFilters();
   });
   $("#open-filters").addEventListener("click", () => $("#filters").showModal());
+  $("#show-unpriced").addEventListener("click", () => {
+    f.show = "unpriced";
+    applyFilters();
+    $("#count").scrollIntoView({ block: "start" });
+  });
   $("#export-wants").addEventListener("click", () => {
     const names = [...new Set(cards.filter((c) => !c.t.tile.hidden).map(cmName))];
     showWants("Wants list for the missing cards", names.map((n) => `1x ${n}`),
@@ -647,7 +653,8 @@ function buildCollection() {
 function matches(c) {
   if (f.set !== "all" && c.set !== f.set) return false;
   const own = qty(c) > 0;
-  if ((f.show === "owned" && !own) || (f.show === "missing" && own) || (f.show === "spares" && !spare(c))) return false;
+  if ((f.show === "owned" && !own) || (f.show === "missing" && own) || (f.show === "spares" && !spare(c))
+    || (f.show === "unpriced" && (!own || prices[c.id] != null))) return false;
   if (f.rarity && c.rarity !== f.rarity) return false;
   if (f.domain && !c.domain.includes(f.domain)) return false;
   if (f.type && c.type !== f.type) return false;
@@ -721,6 +728,7 @@ function renderCollection() {
   $("#worth-value").textContent = euro(worth);
   $("#worth-label").textContent = `Collection value at Cardmarket trend prices, ${pricesDate}`
     + (unpriced ? `. ${fmt(unpriced)} owned ${unpriced === 1 ? "card has" : "cards have"} no price.` : "");
+  $("#show-unpriced").hidden = !unpriced;
   for (const b of $("#sets").children) {
     const pool = b.dataset.set === "all" ? cards : cards.filter((c) => c.set === b.dataset.set);
     const have = pool.filter((c) => qty(c) > 0).length;

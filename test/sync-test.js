@@ -109,6 +109,14 @@ function legalDeck() {
       ok("the missing cards copy as a Cardmarket wants list", $("#export").open && wantLines.length > 1000
         && wantLines.every((l) => /^1x \S/.test(l) && !l.includes(" - ")) && parts.every((x) => x.length <= 150) && parts.length > 1);
       $("#export").close();
+      ok("with every owned card priced, there's nothing to show", $("#show-unpriced").hidden);
+      const token = cards.find((x) => x.super === "Token" && prices[x.id] == null);
+      token.t.add.click(); await sleep(50);
+      $("#show-unpriced").click();
+      const visible = cards.filter((x) => !x.t.tile.hidden);
+      ok("'Show which' lists exactly the owned cards without a price", visible.length === 1 && visible[0] === token
+        && $("#worth-label").textContent.includes("1 owned card has no price"));
+      token.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); await sleep(50);
       chip("show", "all"); chip("sort", "price-desc");
       const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];
       ok("sorting by price puts the dearest card first", prices[first.id] === Math.max(...Object.values(prices)));
