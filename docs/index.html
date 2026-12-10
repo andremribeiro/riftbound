@@ -427,6 +427,10 @@ const VARIANTS = ["Alt art", "Overnumbered", "Signature", "Metal", "Oversized"];
 const MAIN_TYPES = new Set(["Unit", "Spell", "Gear"]);
 const DECK_SECTIONS = [["Unit", "Units"], ["Spell", "Spells"], ["Gear", "Gear"], ["Rune", "Runes"], ["Battlefield", "Battlefields"]];
 const MAX_COPIES = 999;  // matches the check in supabase.sql
+// A printing's label, in brackets after the card's name: alt art, overnumbered,
+// signature, metal, but also starter, promo and bundle names. Defined before
+// BANNED, whose names go through nameKey as the page loads.
+const LABEL = /\s*\([^()]*\)\s*$/;
 // Standard ban list from the official rules hub, updated 23 Nov 2026. It changes; edit it here.
 const BANNED = new Set(["Called Shot", "Ekko, Recurrent", "Draven, Vanquisher", "Fight or Flight", "Scrapheap", "Stealthy Pursuer",
   "Stacked Deck", "Riven, Broken Blade", "Zhonya's Hourglass", "Stellacorn Herder", "Nocturne, Horrifying", "Rhasa the Sunderer",
@@ -434,11 +438,11 @@ const BANNED = new Set(["Called Shot", "Ekko, Recurrent", "Draven, Vanquisher", 
   "Obelisk of Power", "Reaver's Row", "Star Spring", "Emperor's Dais"].map((n) => nameKey(n)));
 
 // Cards with the same name are the same card for deck rules (Core Rules 103.2.b),
-// whatever the printing: alt art, overnumbered, signature or metal.
+// whatever the printing. A printing's label is in brackets after the name (LABEL).
 function nameKey(name) {
-  return name.toLowerCase().replace(/\s*\((overnumbered|alternate art|signature|metal)\)\s*$/, "").replace(/ - /g, ", ").replace(/\s+/g, " ").trim();
+  return name.toLowerCase().replace(LABEL, "").replace(/ - /g, ", ").replace(/\s+/g, " ").trim();
 }
-const plainName = (c) => c.name.replace(/\s*\((Overnumbered|Alternate Art|Signature|Metal)\)\s*$/, "");
+const plainName = (c) => c.name.replace(LABEL, "");
 
 let setOrder = [], cards = [], sets = [], byId = {}, COLS, ROWS, BUILD = "", prices = {}, pricesDate = null, user = null, flushTimer;
 // Builds before 30 Nov listed five Radiance K/DA cards twice; aliases maps each
@@ -1663,10 +1667,11 @@ async function boot() {
     c.i = i; byId[c.id] = c;
   });
   for (const [old, id] of Object.entries(aliases)) if (byId[id]) byId[old] = byId[id];  // decks and trades saved with an old id
+  const standard = (c) => !c.variant && !LABEL.test(c.name);  // no variant and no label such as "(Starter)"
   cards.forEach((c) => {
     const k = nameKey(c.name);
     (printings[k] ||= []).push(c);
-    if (!firstOf[k] || (firstOf[k].variant && !c.variant)) firstOf[k] = c;  // decks use the standard printing
+    if (!firstOf[k] || (!standard(firstOf[k]) && standard(c))) firstOf[k] = c;  // decks use the standard printing
   });
   try {  // prices are optional: the page works without them
     const res = await fetch("prices.json", { cache: "no-cache" });

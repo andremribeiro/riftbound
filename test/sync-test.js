@@ -69,6 +69,12 @@ function legalDeck() {
       ok("another champion's Signature card is flagged", chk(sig).issues.some((t) => t.includes("another champion")));
       const noChamp = structuredClone(deck); noChamp.champion = null;
       ok("a deck without a Chosen Champion is flagged", chk(noChamp).issues.some((t) => t.includes("Chosen Champion")));
+      const starter = byId["ogs-019-024"], promo = byId["opp-019-024"];  // Master Yi - Wuju Bladesman (Starter), and without the label
+      ok("a starter printing is the same card as its other printings", nameKey(starter.name) === nameKey(promo.name)
+        && printings[nameKey(promo.name)].includes(starter) && plainName(starter) === plainName(promo));
+      const plain = (x) => !x.variant && !LABEL.test(x.name);
+      ok("decks use a printing without a label whenever the card has one",
+        Object.entries(printings).every(([k, ps]) => !ps.some(plain) || plain(firstOf[k])));
 
       ok("signed-out view is read-only", document.body.classList.contains("ro") && !$("#login").hidden);
       const mode = (m) => document.querySelector(`.login-alt [data-mode="${m}"]`).click();
