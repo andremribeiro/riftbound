@@ -120,11 +120,18 @@ function legalDeck() {
       ok("with every owned card priced, there's nothing to show", $("#show-unpriced").hidden);
       const token = cards.find((x) => x.super === "Token" && prices[x.id] == null);
       token.t.add.click(); await sleep(50);
+      // Filters left on Collection must not hide what Show which promises.
+      $("#q").value = "zzz"; $("#q").dispatchEvent(new Event("input"));
+      document.querySelector(`#sets [data-set="${sets.find((x) => x.id !== token.set).id}"]`).click();
+      chip("domain", DOMAINS[0]);
       $("#show-unpriced").click(); await sleep(50);
       const visible = cards.filter((x) => !x.t.tile.hidden);
       ok("'Show which' on Stats opens Collection with exactly the owned cards without a price", !$("#view-collection").hidden
         && visible.length === 1 && visible[0] === token
         && $("#worth-label").textContent.includes("1 owned card has no price"));
+      ok("'Show which' clears the search and set left on Collection, and says so", $("#q").value === ""
+        && document.querySelector('#sets [data-set="all"]').getAttribute("aria-pressed") === "true"
+        && [...$("#sets").children].filter((x) => x.getAttribute("aria-pressed") === "true").length === 1);
       token.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); await sleep(50);
       chip("show", "all"); chip("sort", "price-desc");
       const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];

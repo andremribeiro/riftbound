@@ -645,7 +645,6 @@ function buildCollection() {
   $("#sets").addEventListener("click", (e) => {
     const b = e.target.closest(".chip"); if (!b) return;
     f.set = b.dataset.set;
-    for (const x of $("#sets").children) x.setAttribute("aria-pressed", x === b);
     applyFilters();
   });
   $("#q").addEventListener("input", (e) => { f.q = e.target.value.trim().toLowerCase(); applyFilters(); });
@@ -678,7 +677,9 @@ function buildCollection() {
   });
   $("#open-filters").addEventListener("click", () => $("#filters").showModal());
   $("#show-unpriced").addEventListener("click", () => {  // on Stats; the cards it means are on Collection
-    f.show = "unpriced";
+    // Start from no filters: a search or set left on Collection would hide cards the label just counted.
+    Object.assign(f, { set: "all", q: "", show: "unpriced", rarity: "", domain: "", type: "", variant: "" });
+    $("#q").value = "";
     applyFilters();
     location.hash = "collection";
   });
@@ -707,6 +708,7 @@ function matches(c) {
 function applyFilters() {
   for (const c of cards) c.t.tile.hidden = !matches(c);
   for (const b of $("#filter-groups").querySelectorAll(".chip")) b.setAttribute("aria-pressed", f[b.dataset.key] === b.dataset.value);
+  for (const b of $("#sets").children) b.setAttribute("aria-pressed", b.dataset.set === f.set);
   const active = ["rarity", "domain", "type", "variant"].filter((k) => f[k]).length + (f.show !== "all");
   $("#filter-count").hidden = !active;
   $("#filter-count").textContent = active;
