@@ -102,7 +102,9 @@ function legalDeck() {
       ok("three quick taps saved in one request", __calls === 1 && server() === 5);
       ok("the tile shows the count", c.t.qty.textContent === "5" && !c.t.tile.classList.contains("missing"));
       const expected = cards.reduce((sum, x) => sum + qty(x) * (prices[x.id] || 0), 0);
-      ok("the value counter is copies times trend price", prices[c.id] > 0 && !$("#worth").hidden && $("#worth-value").textContent === euro(expected)
+      location.hash = "stats"; await sleep(50);
+      ok("the value counter is on Stats, copies times trend price", $("#view-stats")?.hidden === false
+        && prices[c.id] > 0 && !$("#worth").hidden && $("#worth-value").textContent === euro(expected)
         && Math.abs(expected - 5 * prices[c.id] - prices[kda.id]) < 1e-9);  // plus the K/DA card saved under its old id
       ok("the shown count follows taps", $("#count").textContent.endsWith(", 2 owned"));  // this card and the K/DA one
       const chip = (key, value) => document.querySelector(`#filter-groups .chip[data-key="${key}"][data-value="${value}"]`).click();
@@ -118,9 +120,10 @@ function legalDeck() {
       ok("with every owned card priced, there's nothing to show", $("#show-unpriced").hidden);
       const token = cards.find((x) => x.super === "Token" && prices[x.id] == null);
       token.t.add.click(); await sleep(50);
-      $("#show-unpriced").click();
+      $("#show-unpriced").click(); await sleep(50);
       const visible = cards.filter((x) => !x.t.tile.hidden);
-      ok("'Show which' lists exactly the owned cards without a price", visible.length === 1 && visible[0] === token
+      ok("'Show which' on Stats opens Collection with exactly the owned cards without a price", !$("#view-collection").hidden
+        && visible.length === 1 && visible[0] === token
         && $("#worth-label").textContent.includes("1 owned card has no price"));
       token.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); await sleep(50);
       chip("show", "all"); chip("sort", "price-desc");
@@ -196,7 +199,7 @@ function legalDeck() {
       ok("Meta sits under Decks: the Decks tab and the Meta switch are current",
         document.querySelector(".tabbar [data-tab=decks]").getAttribute("aria-current") === "page"
         && document.querySelector('#view-meta .view-switch a[href="#meta"]')?.getAttribute("aria-current") === "page"
-        && !document.querySelector('[data-tab="meta"]'));
+        && !document.querySelector('[data-tab="meta"]') && !!document.querySelector('[data-tab="stats"]'));
       const shown = [...$("#meta-list").children].map((t) => meta.decks.find((d) => d.id === t.dataset.id));
       const left = shown.map((d) => deckNeeds(d).cost), top = shown[0];
       ok("the Meta tab lists every deck, cheapest to finish first", shown.length === meta.decks.length && shown.every(Boolean)

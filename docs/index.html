@@ -290,6 +290,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     <nav class="tabs" aria-label="Sections">
       <a href="#collection" data-tab="collection">Collection</a>
       <a href="#decks" data-tab="decks">Decks</a>
+      <a href="#stats" data-tab="stats">Stats</a>
       <a href="#friends" data-tab="friends">Friends<span class="badge" hidden></span></a>
     </nav>
     <div class="account" id="who" hidden><span id="who-email"></span><button type="button" class="link" id="signout">Sign out</button></div>
@@ -317,11 +318,6 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
         <h1>Collection</h1>
         <p class="summary" id="summary"></p>
       </div>
-      <div class="worth" id="worth" hidden>
-        <span class="worth-value" id="worth-value"></span>
-        <span class="worth-label" id="worth-label"></span>
-        <button type="button" class="link worth-label" id="show-unpriced" hidden>Show which</button>
-      </div>
     </div>
     <div class="toolbar">
       <input type="search" id="q" placeholder="Search by name or number" aria-label="Search cards">
@@ -348,6 +344,17 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     <nav class="chips view-switch" aria-label="Decks"><a class="chip" href="#decks">Your decks</a><a class="chip" href="#meta">Meta</a></nav>
     <p class="summary" id="meta-summary"></p>
     <div class="decks" id="meta-list"></div>
+  </section>
+
+  <section id="view-stats" hidden>
+    <div class="head">
+      <h1>Stats</h1>
+      <div class="worth" id="worth" hidden>
+        <span class="worth-value" id="worth-value"></span>
+        <span class="worth-label" id="worth-label"></span>
+        <button type="button" class="link worth-label" id="show-unpriced" hidden>Show which</button>
+      </div>
+    </div>
   </section>
 
   <section id="view-friends" hidden>
@@ -404,6 +411,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
 <nav class="tabbar" aria-label="Sections">
   <a href="#collection" data-tab="collection">Collection</a>
   <a href="#decks" data-tab="decks">Decks</a>
+  <a href="#stats" data-tab="stats">Stats</a>
   <a href="#friends" data-tab="friends">Friends<span class="badge" hidden></span></a>
 </nav>
 
@@ -656,10 +664,10 @@ function buildCollection() {
     applyFilters();
   });
   $("#open-filters").addEventListener("click", () => $("#filters").showModal());
-  $("#show-unpriced").addEventListener("click", () => {
+  $("#show-unpriced").addEventListener("click", () => {  // on Stats; the cards it means are on Collection
     f.show = "unpriced";
     applyFilters();
-    $("#count").scrollIntoView({ block: "start" });
+    location.hash = "collection";
   });
   $("#export-wants").addEventListener("click", () => {
     const names = [...new Set(cards.filter((c) => !c.t.tile.hidden).map(cmName))];
@@ -1517,8 +1525,8 @@ function route() {
   }
   ui.deck = h.startsWith("deck-") ? h.slice(5) : null;
   const friendId = h.startsWith("friend-") ? h.slice(7) : null;
-  const view = ui.deck ? "deck" : friendId ? "friend" : ["decks", "meta", "friends"].includes(h) ? h : "collection";
-  for (const v of ["collection", "decks", "deck", "meta", "friends", "friend"]) $(`#view-${v}`).hidden = v !== view;
+  const view = ui.deck ? "deck" : friendId ? "friend" : ["decks", "meta", "stats", "friends"].includes(h) ? h : "collection";
+  for (const v of ["collection", "decks", "deck", "meta", "stats", "friends", "friend"]) $(`#view-${v}`).hidden = v !== view;
   const tab = { deck: "decks", meta: "decks", friend: "friends" }[view] || view;
   for (const a of document.querySelectorAll(".view-switch a")) {
     if (a.getAttribute("href") === `#${view}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
