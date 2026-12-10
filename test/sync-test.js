@@ -214,6 +214,18 @@ function legalDeck() {
       const topLines = [...document.querySelectorAll("#stat-top .trade-line")];
       ok("a printing you own several copies of shows how many", topLines.some((l) => l.querySelector(".num").textContent.startsWith("×"))
         && topLines.every((l) => { const x = byId[l.querySelector(".nm").dataset.id]; return l.querySelector(".num").textContent === (qty(x) > 1 ? `×${qty(x)}` : ""); }));
+      // The dearest printings are often an overnumbered and a signature under the very same name.
+      const byName = new Map();
+      for (const x of cards.filter((x) => prices[x.id] != null)) byName.set(x.name, [...(byName.get(x.name) || []), x]);
+      const twins = [...byName.values()].filter((g) => g.length > 1)
+        .sort((a, b) => Math.min(...b.map((x) => prices[x.id])) - Math.min(...a.map((x) => prices[x.id])))[0].slice(0, 2);
+      for (const x of twins) x.t.add.click();
+      await sleep(50);
+      const label = (row) => row && [...row.children].filter((e) => !e.matches(".price, .num")).map((e) => e.textContent).join(" ");
+      const twinRows = twins.map((x) => label(document.querySelector(`#stat-top .nm[data-id="${x.id}"]`)?.closest(".trade-line")));
+      ok("Most valuable tells apart two printings with the same name", twinRows.every(Boolean) && twinRows[0] !== twinRows[1]);
+      for (const x of twins) { x.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); }
+      await sleep(50);
       const [heldPrices, heldDate] = [prices, pricesDate];
       prices = {}; pricesDate = null; renderAll();  // what a failed prices.json load leaves
       ok("without prices, Stats hides the value and says prices aren't loaded", $("#worth").hidden
