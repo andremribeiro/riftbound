@@ -182,6 +182,33 @@ function legalDeck() {
       $("#delete-deck").click(); await sleep(1000);
       ok("deleting a deck removes it", !__decks.some((x) => x.id === id) && location.hash === "#decks" && !deckOf(id));
 
+      // Meta decks: the real meta.json, checked against the real cards
+      const metaProblems = (d) => {
+        const L = byId[d.legend], chk = checkDeck(d);
+        const misfits = L ? Object.keys(d.cards).filter((id) => !allowedIn(byId[id], L)) : [];
+        return [...d.unknown, ...chk.issues, ...chk.warnings, ...misfits.map((id) => `${byId[id].name} can't go in this deck`),
+          ...(/^https:\/\//.test(d.source) ? [] : [`source isn't an https link: ${d.source}`])];
+      };
+      const badMeta = meta.decks.map((d) => [d.name, metaProblems(d)]).filter(([, why]) => why.length);
+      ok(`every meta deck names real cards, is legal and unbanned, and links to its source${badMeta.length ? `: ${JSON.stringify(badMeta)}` : ""}`,
+        meta.decks.length > 0 && !!meta.updated && !badMeta.length);
+      location.hash = "meta"; await sleep(100);
+      const shown = [...$("#meta-list").children].map((t) => meta.decks.find((d) => d.id === t.dataset.id));
+      const left = shown.map((d) => deckNeeds(d).cost), top = shown[0];
+      ok("the Meta tab lists every deck, cheapest to finish first", shown.length === meta.decks.length && shown.every(Boolean)
+        && left.every((x, i) => i === 0 || left[i - 1] <= x));
+      const firstTile = () => $("#meta-list").firstElementChild;  // the list is rebuilt on redraws; always use the live tile
+      firstTile().querySelector("details").open = true; await sleep(50); renderAll();
+      ok("a meta deck lists its missing cards, and stays open when the page redraws", firstTile().querySelector("details").open
+        && firstTile().querySelectorAll("details .trade-line").length === deckNeeds(top).wants.length);
+      [...firstTile().querySelectorAll("button")].find((x) => x.textContent === "Build this deck").click(); await sleep(100);
+      const built = deckOf(location.hash.slice(6));
+      ok("Build this deck copies the list into your decks, named for its player, and opens it", location.hash.startsWith("#deck-") && !!built
+        && built.name === `${top.name} (${top.player})` && built.legend === top.legend && built.champion === top.champion
+        && JSON.stringify(built.cards) === JSON.stringify(top.cards));
+      await sleep(1000);
+      ok("the copied deck saves to the database", __decks.some((x) => x.id === built.id));
+
       kda.t.add.click(); await sleep(1000);
       ok("changing that card keeps the total and folds the old row in once",
         qty(kda) === 2 && __db.find((r) => r.card_id === "rad-sp4-005" && r.user_id === "u1")?.n === 2 && oldRow().n === 0);

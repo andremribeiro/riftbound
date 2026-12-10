@@ -9,7 +9,7 @@ uv run -q --with pillow python -I "$here/test_build.py" || exit 1
 # The access rules and trade function, on a throwaway local Postgres (pgserver needs Python <= 3.12).
 uv run -q --python 3.12 --with pgserver --with "psycopg[binary]" python -I "$here/test_sql.py" || exit 1
 trap 'kill "$srv" 2>/dev/null; rm -rf "$tmp"' EXIT
-ln -s "$site/cards.json" "$tmp/cards.json"; ln -s "$site/sheets" "$tmp/sheets"; ln -s "$site/prices.json" "$tmp/prices.json"
+ln -s "$site/cards.json" "$tmp/cards.json"; ln -s "$site/sheets" "$tmp/sheets"; ln -s "$site/prices.json" "$tmp/prices.json"; ln -s "$site/meta.json" "$tmp/meta.json"
 cp "$here/fake-supabase.js" "$here/sync-test.js" "$tmp/"
 # Swap the CDN client for the fake (dropping its integrity line), point the page at it, append the test.
 sed -e '/supabase-js@/,/<\/script>/c\<script src="fake-supabase.js"></script>' \

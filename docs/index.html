@@ -68,7 +68,7 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
     display: flex; gap: 6px; position: fixed; inset: auto 0 0; z-index: 25; background: var(--surface); border-top: 1px solid var(--line);
     padding: 8px max(16px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-right, 0px));
   }
-  .tabbar a { flex: 1; text-align: center; padding: 10px; }
+  .tabbar a { flex: 1; text-align: center; padding: 10px 4px; white-space: nowrap; }
   body { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 }
 
@@ -203,8 +203,11 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .thumb { width: 64px; aspect-ratio: 200 / 279; border-radius: var(--card-radius); background: var(--soft) no-repeat; background-size: 800% 500%; }
 .deck h2 { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deck p { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
-.deck p.ok, .checks .ok { color: var(--good); } .deck p.bad, .checks .bad { color: var(--bad); } .checks .warn { color: var(--warn); }
+.deck p.ok, .checks .ok { color: var(--good); } .deck p.bad, .checks .bad { color: var(--bad); } .deck p.warn, .checks .warn { color: var(--warn); }
 .tally .ok { color: var(--good); }
+.deck .btn { margin-top: 10px; }
+.deck details { grid-column: 1 / -1; font-size: 14px; }
+.deck summary { cursor: pointer; color: var(--ink-2); padding-block: 2px 6px; }
 
 .deck-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-block: 8px 16px; }
 .deck-name { flex: 1 1 220px; font-size: 20px; font-weight: 600; border-radius: 12px; }
@@ -283,6 +286,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     <nav class="tabs" aria-label="Sections">
       <a href="#collection" data-tab="collection">Collection</a>
       <a href="#decks" data-tab="decks">Decks</a>
+      <a href="#meta" data-tab="meta">Meta</a>
       <a href="#friends" data-tab="friends">Friends<span class="badge" hidden></span></a>
     </nav>
     <div class="account" id="who" hidden><span id="who-email"></span><button type="button" class="link" id="signout">Sign out</button></div>
@@ -333,6 +337,16 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     </div>
     <div class="decks" id="deck-list"></div>
     <p class="empty" id="no-decks" hidden>No decks yet. Start one with New deck and pick a legend.</p>
+  </section>
+
+  <section id="view-meta" hidden>
+    <div class="head">
+      <div>
+        <h1>Meta</h1>
+        <p class="summary" id="meta-summary"></p>
+      </div>
+    </div>
+    <div class="decks" id="meta-list"></div>
   </section>
 
   <section id="view-friends" hidden>
@@ -389,6 +403,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
 <nav class="tabbar" aria-label="Sections">
   <a href="#collection" data-tab="collection">Collection</a>
   <a href="#decks" data-tab="decks">Decks</a>
+  <a href="#meta" data-tab="meta">Meta</a>
   <a href="#friends" data-tab="friends">Friends<span class="badge" hidden></span></a>
 </nav>
 
@@ -939,9 +954,9 @@ function renderDecks() {
   }));
 }
 
-function newDeck() {
+function newDeck(from = { name: "Untitled deck", legend: null, champion: null, cards: {} }) {
   if (!editable()) return;
-  const d = { id: crypto.randomUUID(), name: "Untitled deck", legend: null, champion: null, cards: {} };
+  const d = { id: crypto.randomUUID(), name: from.name, legend: from.legend, champion: from.champion, cards: { ...from.cards } };
   saveDeck(d);
   location.hash = `deck-${d.id}`;
 }
@@ -1077,7 +1092,7 @@ function renderDeckList(d, L) {
 }
 
 function buildDecks() {
-  $("#new-deck").addEventListener("click", newDeck);
+  $("#new-deck").addEventListener("click", () => newDeck());
   $("#deck-name").addEventListener("input", (e) => { const d = deckOf(ui.deck); if (d && editable()) saveDeck({ ...d, name: e.target.value }); });
   $("#delete-deck").addEventListener("click", () => {
     const d = deckOf(ui.deck);
@@ -1100,6 +1115,83 @@ function buildDecks() {
     $("#editor").dataset.pane = b.dataset.pane;
     for (const x of document.querySelectorAll(".pane-switch .chip")) x.setAttribute("aria-pressed", x === b);
   });
+}
+
+/* ---------- Meta decks ---------- */
+
+// meta.json lists top decks from recent events by card name. It is curated by
+// hand from event reports, because the big decklist database forbids scraping:
+// refresh it after a new set or a major event. Each list becomes a deck shaped
+// like yours, so ownership, prices and the rules check work on it unchanged.
+const meta = { decks: [], updated: null, error: null, open: new Set() };  // open: ids of decks showing their missing cards
+const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+
+function metaDeck(m, i) {
+  const unknown = [];
+  const idOf = (name) => {
+    const c = firstOf[nameKey(name)];
+    if (!c) unknown.push(name);
+    return c?.id ?? null;
+  };
+  const cards = {};
+  for (const [name, n] of Object.entries(m.cards)) { const id = idOf(name); if (id) cards[id] = (cards[id] || 0) + n; }
+  return { ...m, id: `meta-${i}`, legend: idOf(m.legend), champion: idOf(m.champion), cards, unknown };
+}
+
+// Only the Meta tab needs meta.json, so the page doesn't wait for it; the tab says why if it's missing.
+async function loadMeta() {
+  try {
+    const res = await fetch("meta.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const m = await res.json();
+    meta.decks = m.decks.map(metaDeck);
+    meta.updated = m.updated;
+  } catch (e) {
+    meta.error = e.message;
+    console.warn("No meta decks:", e);
+  }
+  if (!$("#view-meta").hidden) renderMeta();
+}
+
+function renderMeta() {
+  $("#meta-summary").textContent = meta.error ? `Meta decks couldn't load (${meta.error}).`
+    : !meta.updated ? "Loading meta decks…"
+    : `Top decks from recent events, as of ${shortDate(meta.updated)}. The ones you're closest to building come first.`
+      + (decksError ? ` Your decks couldn't load (${decksError}), so building one is off for now.` : "");
+  // Closest = least left to buy. Cards without a price can't be counted in euros, so missing copies break ties.
+  const rows = meta.decks.map((d) => [d, deckNeeds(d)])
+    .sort(([, a], [, b]) => a.cost - b.cost || (a.total - a.have) - (b.total - b.have));
+  $("#meta-list").replaceChildren(...rows.map(([d, own]) => {
+    const box = el("div", "deck"); box.dataset.id = d.id;
+    const thumb = el("div", "thumb"); if (byId[d.legend]) sprite(thumb, byId[d.legend]);
+    const info = el("div");
+    const src = el("a", "", d.event); src.href = d.source; src.target = "_blank"; src.rel = "noopener";
+    const from = el("p"); from.append(`${d.player}, ${d.placement} at `, src, `, ${shortDate(d.date)}`);
+    info.append(el("h2", "", d.name), from, el("p", "num", own.have === own.total ? "You own every card."
+      : `You own ${own.have} of ${own.total} cards. The rest cost about ${euro(own.cost)}${own.unpriced ? `, plus ${own.unpriced} without a price` : ""}.`));
+    const chk = checkDeck(d);  // a rebuild of the card data can make a list illegal; say so here, not only once it's built
+    for (const t of chk.issues) info.append(el("p", "bad", t));
+    for (const t of chk.warnings) info.append(el("p", "warn", t));
+    if (d.unknown.length) info.append(el("p", "bad", `Not in the card list: ${d.unknown.join(", ")}.`));
+    const build = button("Build this deck", () => newDeck({ ...d, name: `${d.name} (${d.player})` }));
+    build.disabled ||= !!decksError;
+    info.append(build);
+    box.append(thumb, info);
+    if (own.wants.length) {
+      const list = el("details");
+      list.open = meta.open.has(d.id);  // the list is rebuilt on every change; keep it open if it was
+      list.ontoggle = () => (list.open ? meta.open.add(d.id) : meta.open.delete(d.id));
+      list.append(el("summary", "", `Missing cards (${own.total - own.have})`));
+      for (const [k, n] of own.wants) {
+        const c = firstOf[k], p = cheapest(k), line = el("div", "trade-line");
+        const nm = el("button", "nm", plainName(c)); nm.type = "button"; nm.onclick = () => openCard(c);
+        line.append(el("span", "num", `${n}×`), nm, el("span", "price", euro(p == null ? null : n * p)));
+        list.append(line);
+      }
+      box.append(list);
+    }
+    return box;
+  }));
 }
 
 /* ---------- Friends and trades ---------- */
@@ -1425,8 +1517,8 @@ function route() {
   }
   ui.deck = h.startsWith("deck-") ? h.slice(5) : null;
   const friendId = h.startsWith("friend-") ? h.slice(7) : null;
-  const view = ui.deck ? "deck" : friendId ? "friend" : ["decks", "friends"].includes(h) ? h : "collection";
-  for (const v of ["collection", "decks", "deck", "friends", "friend"]) $(`#view-${v}`).hidden = v !== view;
+  const view = ui.deck ? "deck" : friendId ? "friend" : ["decks", "meta", "friends"].includes(h) ? h : "collection";
+  for (const v of ["collection", "decks", "deck", "meta", "friends", "friend"]) $(`#view-${v}`).hidden = v !== view;
   const tab = { deck: "decks", friend: "friends" }[view] || view;
   for (const a of document.querySelectorAll("[data-tab]")) {
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -1441,6 +1533,7 @@ function renderAll() {
   renderCollection();
   if (!$("#view-decks").hidden) renderDecks();
   if (!$("#view-deck").hidden) renderEditor();
+  if (!$("#view-meta").hidden) renderMeta();
   if (!$("#view-friends").hidden) renderFriends();
   if (!$("#view-friend").hidden) renderFriend();
   renderTradeBar();
@@ -1689,6 +1782,7 @@ async function boot() {
   applyFilters();
   window.addEventListener("hashchange", route);
   route();
+  loadMeta();
   connect();
 }
 boot();
