@@ -124,7 +124,8 @@ function legalDeck() {
       $("#q").value = "zzz"; $("#q").dispatchEvent(new Event("input"));
       document.querySelector(`#sets [data-set="${sets.find((x) => x.id !== token.set).id}"]`).click();
       chip("domain", DOMAINS[0]);
-      $("#show-unpriced").click(); await sleep(50);
+      $("#show-unpriced").focus(); $("#show-unpriced").click(); await sleep(50);
+      ok("after 'Show which' the keyboard focus is on the Collection heading, not lost", document.activeElement === $("#view-collection h1"));
       const visible = cards.filter((x) => !x.t.tile.hidden);
       ok("'Show which' on Stats opens Collection with exactly the owned cards without a price", !$("#view-collection").hidden
         && visible.length === 1 && visible[0] === token
@@ -229,6 +230,10 @@ function legalDeck() {
       const badMeta = meta.decks.map((d) => [d.name, metaProblems(d)]).filter(([, why]) => why.length);
       ok(`every meta deck names real cards, is legal and unbanned, and links to its source${badMeta.length ? `: ${JSON.stringify(badMeta)}` : ""}`,
         meta.decks.length > 0 && !!meta.updated && !badMeta.length);
+      location.hash = "decks"; await sleep(50);
+      const toMeta = document.querySelector('#view-decks .view-switch a[href="#meta"]');
+      toMeta.focus(); toMeta.click(); await sleep(50);
+      ok("the Decks/Meta switch keeps keyboard focus on itself", document.activeElement === document.querySelector('#view-meta .view-switch a[href="#meta"]'));
       location.hash = "meta"; await sleep(100);
       ok("Meta sits under Decks: the Decks tab and the Meta switch are current",
         document.querySelector(".tabbar [data-tab=decks]").getAttribute("aria-current") === "page"
