@@ -267,14 +267,33 @@ function legalDeck() {
         document.querySelector(".tabbar [data-tab=decks]").getAttribute("aria-current") === "page"
         && document.querySelector('#view-meta .view-switch a[href="#meta"]')?.getAttribute("aria-current") === "page"
         && !document.querySelector('[data-tab="meta"]') && !!document.querySelector('[data-tab="stats"]'));
-      const shown = [...$("#meta-list").children].map((t) => meta.decks.find((d) => d.id === t.dataset.id));
-      const left = shown.map((d) => deckNeeds(d).cost), top = shown[0];
-      ok("the Meta tab lists every deck, cheapest to finish first", shown.length === meta.decks.length && shown.every(Boolean)
-        && left.every((x, i) => i === 0 || left[i - 1] <= x));
+      // A second, cheaper list for one legend, so the grouping is exercised whatever meta.json holds.
+      const [d0] = meta.decks, [k0] = Object.keys(d0.cards);
+      meta.decks.push({ ...d0, id: "meta-test", player: "Test", cards: { [k0]: 1 } }); renderAll();
+      const deckFor = (id) => meta.decks.find((d) => d.id === id), cost = (d) => deckNeeds(d).cost;
+      const tiles = [...$("#meta-list").children].map((t) => ({ t, ds: [t, ...t.querySelectorAll("[data-id]")].map((x) => deckFor(x.dataset.id)) }));
+      const ids = tiles.flatMap(({ ds }) => ds.map((d) => d?.id)).sort(), firstCost = tiles.map(({ ds }) => cost(ds[0]));
+      const t0 = tiles.find(({ ds }) => ds[0].legend === d0.legend);
+      ok("the Meta tab shows one tile per legend with every list once, cheapest to finish first",
+        JSON.stringify(ids) === JSON.stringify(meta.decks.map((d) => d.id).sort())
+        && tiles.every(({ ds }) => ds.every((d) => d.legend === ds[0].legend) && ds.every((d, i) => i === 0 || cost(ds[i - 1]) <= cost(d)))
+        && new Set(tiles.map(({ ds }) => ds[0].legend)).size === tiles.length && firstCost.every((x, i) => i === 0 || firstCost[i - 1] <= x)
+        && t0.ds[0].id === "meta-test" && t0.t.querySelector("details.more > summary")?.textContent === `${t0.ds.length - 1} more list${t0.ds.length > 2 ? "s" : ""}`
+        && t0.t.querySelector(`details.more [data-id="${d0.id}"]`) !== null);
+      const fold = () => $("#meta-list").querySelector('[data-id="meta-test"] details.more');
+      fold().open = true; await sleep(50); renderAll();
+      ok("a legend's other lists stay open when the page redraws", fold().open);
+      const builds = [...$("#meta-list").querySelectorAll("button")].filter((b) => b.textContent === "Build this deck");
+      const labels = builds.map((b) => b.getAttribute("aria-label") || "");
+      ok("each Build this deck button says which list it builds", labels.every((x) => x.startsWith("Build this deck: "))
+        && new Set(labels).size === labels.length && labels.length === meta.decks.length);
+      meta.decks.pop(); renderAll();
+      const top = deckFor($("#meta-list").firstElementChild.dataset.id);
       const firstTile = () => $("#meta-list").firstElementChild;  // the list is rebuilt on redraws; always use the live tile
-      firstTile().querySelector("details").open = true; await sleep(50); renderAll();
-      ok("a meta deck lists its missing cards, and stays open when the page redraws", firstTile().querySelector("details").open
-        && firstTile().querySelectorAll("details .trade-line").length === deckNeeds(top).wants.length);
+      const missing = () => firstTile().querySelector(":scope > details:not(.more)");  // the lead list's, not the fold
+      missing().open = true; await sleep(50); renderAll();
+      ok("a meta deck lists its missing cards, and stays open when the page redraws", missing().open
+        && missing().querySelectorAll(".trade-line").length === deckNeeds(top).wants.length);
       [...firstTile().querySelectorAll("button")].find((x) => x.textContent === "Build this deck").click(); await sleep(100);
       const built = deckOf(location.hash.slice(6));
       ok("Build this deck copies the list into your decks, named for its player, and opens it", location.hash.startsWith("#deck-") && !!built

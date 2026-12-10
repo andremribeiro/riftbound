@@ -213,6 +213,7 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .deck .btn { margin-top: 10px; }
 .deck details { grid-column: 1 / -1; font-size: 14px; }
 .deck summary { cursor: pointer; color: var(--ink-2); padding-block: 2px 6px; }
+.meta-alt { border-top: 1px solid var(--line); padding-block: 10px 2px; }
 
 .deck-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-block: 8px 16px; }
 .deck-name { flex: 1 1 220px; font-size: 20px; font-weight: 600; border-radius: 12px; }
@@ -1155,7 +1156,7 @@ function buildDecks() {
 // hand from event reports, because the big decklist database forbids scraping:
 // refresh it after a new set or a major event. Each list becomes a deck shaped
 // like yours, so ownership, prices and the rules check work on it unchanged.
-const meta = { decks: [], updated: null, error: null, open: new Set() };  // open: ids of decks showing their missing cards
+const meta = { decks: [], updated: null, error: null, open: new Set() };  // open: keys of the open details (a deck id, or more-<legend>)
 const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 
 function metaDeck(m, i) {
@@ -1193,37 +1194,63 @@ function renderMeta() {
   // Closest = least left to buy. Cards without a price can't be counted in euros, so missing copies break ties.
   const rows = meta.decks.map((d) => [d, deckNeeds(d)])
     .sort(([, a], [, b]) => a.cost - b.cost || (a.total - a.have) - (b.total - b.have));
-  $("#meta-list").replaceChildren(...rows.map(([d, own]) => {
+  // One tile per legend, so a legend with many top lists doesn't fill the page: its closest list shows and
+  // the rest fold under it. A Map keeps first-insertion order, so tiles come closest first too.
+  const byLegend = new Map();
+  for (const r of rows) (byLegend.get(r[0].legend) ?? byLegend.set(r[0].legend, []).get(r[0].legend)).push(r);
+  $("#meta-list").replaceChildren(...[...byLegend.values()].map(([[d, own], ...more]) => {
     const box = el("div", "deck"); box.dataset.id = d.id;
     const thumb = el("div", "thumb"); if (byId[d.legend]) sprite(thumb, byId[d.legend]);
-    const info = el("div");
-    const src = el("a", "", d.event); src.href = d.source; src.target = "_blank"; src.rel = "noopener";
-    const from = el("p"); from.append(`${d.player}, ${d.placement} at `, src, `, ${shortDate(d.date)}`);
-    info.append(el("h2", "", d.name), from, el("p", "num", own.have === own.total ? "You own every card."
-      : `You own ${own.have} of ${own.total} cards. The rest cost about ${euro(own.cost)}${own.unpriced ? `, plus ${own.unpriced} without a price` : ""}.`));
-    const chk = checkDeck(d);  // a rebuild of the card data can make a list illegal; say so here, not only once it's built
-    for (const t of chk.issues) info.append(el("p", "bad", t));
-    for (const t of chk.warnings) info.append(el("p", "warn", t));
-    if (d.unknown.length) info.append(el("p", "bad", `Not in the card list: ${d.unknown.join(", ")}.`));
-    const build = button("Build this deck", () => newDeck({ ...d, name: `${d.name} (${d.player})` }));
-    build.disabled ||= !!decksError;
-    info.append(build);
-    box.append(thumb, info);
-    if (own.wants.length) {
-      const list = el("details");
-      list.open = meta.open.has(d.id);  // the list is rebuilt on every change; keep it open if it was
-      list.ontoggle = () => (list.open ? meta.open.add(d.id) : meta.open.delete(d.id));
-      list.append(el("summary", "", `Missing cards (${own.total - own.have})`));
-      for (const [k, n] of own.wants) {
-        const c = firstOf[k], p = cheapest(k), line = el("div", "trade-line");
-        const nm = el("button", "nm", plainName(c)); nm.type = "button"; nm.onclick = () => openCard(c);
-        line.append(el("span", "num", `${n}×`), nm, el("span", "price", euro(p == null ? null : n * p)));
-        list.append(line);
-      }
-      box.append(list);
+    const info = el("div"), [lines, missing] = metaList(d, own);
+    info.append(el("h2", "", d.name), ...lines);
+    box.append(thumb, info, ...missing);
+    if (more.length) {
+      const fold = folding(el("details", "more"), `more-${d.legend}`);
+      fold.append(el("summary", "", `${more.length} more list${more.length > 1 ? "s" : ""}`), ...more.map(([m, mine]) => {
+        const alt = el("div", "meta-alt"); alt.dataset.id = m.id;
+        const [lines, missing] = metaList(m, mine);
+        alt.append(...lines, ...missing);
+        return alt;
+      }));
+      box.append(fold);
     }
     return box;
   }));
+}
+
+// The list is rebuilt on every change; keep a details open if it was.
+function folding(details, key) {
+  details.open = meta.open.has(key);
+  details.ontoggle = () => (details.open ? meta.open.add(key) : meta.open.delete(key));
+  return details;
+}
+
+// One list's lines in a tile: where it placed, how much of it you own, its problems and a build button;
+// then its missing cards, if any.
+function metaList(d, own) {
+  const src = el("a", "", d.event); src.href = d.source; src.target = "_blank"; src.rel = "noopener";
+  const from = el("p"); from.append(`${d.player}, ${d.placement} at `, src, `, ${shortDate(d.date)}`);
+  const lines = [from, el("p", "num", own.have === own.total ? "You own every card."
+    : `You own ${own.have} of ${own.total} cards. The rest cost about ${euro(own.cost)}${own.unpriced ? `, plus ${own.unpriced} without a price` : ""}.`)];
+  const chk = checkDeck(d);  // a rebuild of the card data can make a list illegal; say so here, not only once it's built
+  for (const t of chk.issues) lines.push(el("p", "bad", t));
+  for (const t of chk.warnings) lines.push(el("p", "warn", t));
+  if (d.unknown.length) lines.push(el("p", "bad", `Not in the card list: ${d.unknown.join(", ")}.`));
+  const build = button("Build this deck", () => newDeck({ ...d, name: `${d.name} (${d.player})` }));
+  // A tile can hold several lists, each with this button; a screen reader's list of buttons needs to tell them apart.
+  build.setAttribute("aria-label", `Build this deck: ${d.name}, ${d.player}, ${d.placement} at ${d.event}`);
+  build.disabled ||= !!decksError;
+  lines.push(build);
+  if (!own.wants.length) return [lines, []];
+  const list = folding(el("details"), d.id);
+  list.append(el("summary", "", `Missing cards (${own.total - own.have})`));
+  for (const [k, n] of own.wants) {
+    const c = firstOf[k], p = cheapest(k), line = el("div", "trade-line");
+    const nm = el("button", "nm", plainName(c)); nm.type = "button"; nm.onclick = () => openCard(c);
+    line.append(el("span", "num", `${n}×`), nm, el("span", "price", euro(p == null ? null : n * p)));
+    list.append(line);
+  }
+  return [lines, [list]];
 }
 
 /* ---------- Stats ---------- */
