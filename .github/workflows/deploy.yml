@@ -1,8 +1,9 @@
-# Publishes docs/ to GitHub Pages with fresh Cardmarket prices: on every push
-# to main, and daily after Cardmarket updates its price guide (about 01:40 UTC).
-# The daily run also commits prices.json, so a Pages build from the branch
-# ships prices too (whichever Pages source is set) and the repo never goes
-# quiet long enough for GitHub to switch the schedule off (60 days).
+# Publishes docs/ to GitHub Pages with fresh Cardmarket prices and TopDeck.gg
+# meta decks: on every push to main, and daily after Cardmarket updates its
+# price guide (about 01:40 UTC). The daily run also commits prices.json and
+# meta.json, so a Pages build from the branch ships them too (whichever Pages
+# source is set) and the repo never goes quiet long enough for GitHub to switch
+# the schedule off (60 days).
 name: Deploy site
 on:
   push:
@@ -28,13 +29,18 @@ jobs:
       # prices.py only writes prices.json once both downloads succeed, so on a
       # Cardmarket outage the committed copy from the last good run is kept.
       - run: python3 prices.py docs || echo "::warning::Cardmarket prices failed; keeping the committed prices.json"
-      - name: Commit the new prices
+      # Likewise meta.py writes meta.json only when TopDeck returns lists, so an
+      # outage or a missing TOPDECK_API_KEY secret keeps the committed copy.
+      - run: python3 meta.py docs || echo "::warning::TopDeck meta decks failed; keeping the committed meta.json"
+        env:
+          TOPDECK_API_KEY: ${{ secrets.TOPDECK_API_KEY }}
+      - name: Commit the new prices and meta decks
         if: github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/prices.json
-          git diff --cached --quiet || { git commit -m "chore(prices): update cardmarket prices" && git push; }
+          git add docs/prices.json docs/meta.json
+          git diff --cached --quiet || { git commit -m "chore(data): update prices and meta decks" && git push; }
       - uses: actions/upload-pages-artifact@v5
         with:
           path: docs

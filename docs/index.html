@@ -94,7 +94,7 @@ input[type="search"], input[type="email"], input[type="password"], .deck-name {
 .chip[aria-pressed="true"], .chip[aria-current] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 a.chip { text-decoration: none; }
 .view-switch { padding-block: 0 14px; }
-#meta-summary { margin: 0 0 14px; }
+#meta-note { margin: 0 0 14px; }
 #view-meta .head { min-height: 64px; }  /* as tall as Decks' head with its New deck button, so the switch doesn't jump */
 .chip small { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
@@ -359,7 +359,8 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
   <section id="view-meta" hidden>
     <div class="head"><h1>Decks</h1></div>
     <nav class="chips view-switch" aria-label="Decks"><a class="chip" href="#decks">Your decks</a><a class="chip" href="#meta">Meta</a></nav>
-    <p class="summary" id="meta-summary"></p>
+    <!-- TopDeck.gg's API terms require a visible credit and link wherever its lists show -->
+    <p class="summary" id="meta-note"><span id="meta-summary"></span> Data provided by <a href="https://topdeck.gg" target="_blank" rel="noopener">TopDeck.gg</a>.</p>
     <div class="decks" id="meta-list"></div>
   </section>
 
@@ -1152,10 +1153,9 @@ function buildDecks() {
 
 /* ---------- Meta decks ---------- */
 
-// meta.json lists top decks from recent events by card name. It is curated by
-// hand from event reports, because the big decklist database forbids scraping:
-// refresh it after a new set or a major event. Each list becomes a deck shaped
-// like yours, so ownership, prices and the rules check work on it unchanged.
+// meta.json lists top decks from recent events by card name; meta.py rebuilds it
+// daily from TopDeck.gg's API. Each list becomes a deck shaped like yours, so
+// ownership, prices and the rules check work on it unchanged.
 const meta = { decks: [], updated: null, error: null, open: new Set() };  // open: keys of the open details (a deck id, or more-<legend>)
 const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 
