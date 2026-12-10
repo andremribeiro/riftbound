@@ -94,7 +94,8 @@ input[type="search"], input[type="email"], input[type="password"], .deck-name {
 .chip[aria-pressed="true"], .chip[aria-current] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 a.chip { text-decoration: none; }
 .view-switch { padding-block: 0 14px; }
-#meta-note { margin: 0 0 14px; }
+#meta-note { margin: 0 0 10px; }
+#meta-tools { margin-bottom: 14px; flex-wrap: wrap; }  /* on a phone, a chip scrolled out of sight is a switch nobody finds */
 #view-meta .head { min-height: 64px; }  /* as tall as Decks' head with its New deck button, so the switch doesn't jump */
 .chip small { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
@@ -361,6 +362,9 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     <nav class="chips view-switch" aria-label="Decks"><a class="chip" href="#decks">Your decks</a><a class="chip" href="#meta">Meta</a></nav>
     <!-- TopDeck.gg's API terms require a visible credit and link wherever its lists show -->
     <p class="summary" id="meta-note"><span id="meta-summary"></span> Data provided by <a href="https://topdeck.gg" target="_blank" rel="noopener">TopDeck.gg</a>.</p>
+    <div class="chips" id="meta-tools" role="group" aria-label="Order and count">
+      <button type="button" class="chip" data-sort="cost">Cheapest to finish</button><button type="button" class="chip" data-sort="missing">Fewest missing</button>
+    </div>
     <div class="decks" id="meta-list"></div>
   </section>
 
@@ -1156,7 +1160,8 @@ function buildDecks() {
 // meta.json lists top decks from recent events by card name; meta.py rebuilds it
 // daily from TopDeck.gg's API. Each list becomes a deck shaped like yours, so
 // ownership, prices and the rules check work on it unchanged.
-const meta = { decks: [], updated: null, error: null, open: new Set() };  // open: keys of the open details (a deck id, or more-<legend>)
+const meta = { decks: [], updated: null, error: null, open: new Set(),  // open: keys of the open details (a deck id, or more-<legend>)
+  view: local.get("rb-meta-view", { sort: "cost" }) };                    // the order, kept for next time
 const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 
 function metaDeck(m, i) {
@@ -1189,11 +1194,14 @@ async function loadMeta() {
 function renderMeta() {
   $("#meta-summary").textContent = meta.error ? `Meta decks couldn't load (${meta.error}).`
     : !meta.updated ? "Loading meta decks…"
-    : `Top decks from recent events, as of ${shortDate(meta.updated)}. The ones you're closest to building come first.`
+    : `Top decks from recent events, as of ${shortDate(meta.updated)}.`
       + (decksError ? ` Your decks couldn't load (${decksError}), so building one is off for now.` : "");
-  // Closest = least left to buy. Cards without a price can't be counted in euros, so missing copies break ties.
-  const rows = meta.decks.map((d) => [d, deckNeeds(d)])
-    .sort(([, a], [, b]) => a.cost - b.cost || (a.total - a.have) - (b.total - b.have));
+  for (const b of $("#meta-tools").children) b.setAttribute("aria-pressed", b.dataset.sort === meta.view.sort);
+  // Cheapest to finish = least left to buy; cards without a price can't be counted in euros, so missing copies
+  // break ties. Fewest missing is the other way round.
+  const left = (o) => o.total - o.have;
+  const order = meta.view.sort === "missing" ? (a, b) => left(a) - left(b) || a.cost - b.cost : (a, b) => a.cost - b.cost || left(a) - left(b);
+  const rows = meta.decks.map((d) => [d, deckNeeds(d)]).sort(([, a], [, b]) => order(a, b));
   // One tile per legend, so a legend with many top lists doesn't fill the page: its closest list shows and
   // the rest fold under it. A Map keeps first-insertion order, so tiles come closest first too.
   const byLegend = new Map();
@@ -1252,6 +1260,14 @@ function metaList(d, own) {
   }
   return [lines, [list]];
 }
+
+$("#meta-tools").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  meta.view.sort = b.dataset.sort;
+  local.set("rb-meta-view", meta.view);
+  renderMeta();
+});
 
 /* ---------- Stats ---------- */
 

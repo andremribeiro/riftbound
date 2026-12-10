@@ -288,6 +288,26 @@ function legalDeck() {
       ok("each Build this deck button says which list it builds", labels.every((x) => x.startsWith("Build this deck: "))
         && new Set(labels).size === labels.length && labels.length === meta.decks.length);
       meta.decks.pop(); renderAll();
+      // One list missing 12 cheap runes, one missing a single dear card, so the two orders disagree.
+      const [dx] = meta.decks, dy = meta.decks.find((d) => d.legend !== dx.legend);
+      const price = (id) => cheapest(nameKey(byId[id].name)) ?? 0;
+      const rune = Object.keys(dx.cards).find((id) => byId[id].type === "Rune");
+      const dear = meta.decks.flatMap((d) => Object.keys(d.cards)).sort((a, b) => price(b) - price(a))[0];
+      meta.decks.push({ ...dx, id: "meta-runes", cards: { [rune]: 12 } }, { ...dy, id: "meta-dear", cards: { [dear]: 1 } }); renderAll();
+      const lacks = (id) => { const o = deckNeeds(deckFor(id)); return o.total - o.have; };
+      const leadAt = (id) => [...$("#meta-list").children].findIndex((t) => t.dataset.id === id);
+      const ahead = (a, b) => leadAt(a) >= 0 && leadAt(a) < leadAt(b);  // both lead their legend's tile, a first
+      const sortBy = async (k) => { document.querySelector(`#meta-tools [data-sort="${k}"]`).click(); await sleep(50); };
+      const fair = deckNeeds(deckFor("meta-runes")).cost < deckNeeds(deckFor("meta-dear")).cost && lacks("meta-runes") > lacks("meta-dear");
+      await sortBy("missing");
+      const leadLacks = [...$("#meta-list").children].map((t) => lacks(t.dataset.id));
+      ok("Fewest missing puts the lists you lack the fewest cards of first", fair && ahead("meta-dear", "meta-runes")
+        && leadLacks.every((x, i) => i === 0 || leadLacks[i - 1] <= x)
+        && document.querySelector('#meta-tools [data-sort="missing"]').getAttribute("aria-pressed") === "true"
+        && document.querySelector('#meta-tools [data-sort="cost"]').getAttribute("aria-pressed") === "false");
+      await sortBy("cost");
+      ok("Cheapest to finish puts them back in order of cost", ahead("meta-runes", "meta-dear"));
+      meta.decks.splice(-2); renderAll();
       const top = deckFor($("#meta-list").firstElementChild.dataset.id);
       const firstTile = () => $("#meta-list").firstElementChild;  // the list is rebuilt on redraws; always use the live tile
       const missing = () => firstTile().querySelector(":scope > details:not(.more)");  // the lead list's, not the fold
