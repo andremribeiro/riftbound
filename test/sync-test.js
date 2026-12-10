@@ -132,9 +132,25 @@ function legalDeck() {
         && $("#worth-label").textContent.includes("1 owned card has no price"));
       ok("'Show which' clears the search and set left on Collection, and says so", $("#q").value === ""
         && document.querySelector('#sets [data-set="all"]').getAttribute("aria-pressed") === "true"
-        && [...$("#sets").children].filter((x) => x.getAttribute("aria-pressed") === "true").length === 1);
+        && [...$("#sets").querySelectorAll(".chip")].filter((x) => x.getAttribute("aria-pressed") === "true").length === 1);
       token.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); await sleep(50);
       chip("show", "all"); chip("sort", "price-desc");
+      // The main sets get the strip; promos, bundles and the starter box sit behind one Other sets chip.
+      const pressed = (sel) => document.querySelector(sel)?.getAttribute("aria-pressed") === "true";
+      const extras = new Set(sets.filter((x) => !x.main).map((x) => x.id));
+      const strip = [...document.querySelectorAll("#main-sets .chip")].map((b) => b.dataset.set);
+      ok("the set strip holds All sets, the main sets newest first and Other sets", strip.join() === ["all", ...sets.filter((x) => x.main).map((x) => x.id), "other"].join()
+        && !strip.includes("OGS") && $("#other-sets")?.hidden === true);
+      document.querySelector('#sets [data-set="other"]')?.click();
+      const others = cards.filter((x) => !x.t.tile.hidden);
+      ok("Other sets shows every card outside the main sets and opens their own strip", others.length === cards.filter((x) => extras.has(x.set)).length
+        && others.every((x) => extras.has(x.set)) && !$("#other-sets").hidden
+        && [...$("#other-sets").children].map((b) => b.dataset.set).join() === [...extras].join());
+      document.querySelector('#other-sets [data-set="PR"]')?.click();
+      ok("picking one of the other sets keeps their strip open and marks both chips", cards.filter((x) => !x.t.tile.hidden).every((x) => x.set === "PR")
+        && !$("#other-sets").hidden && pressed('#sets [data-set="other"]') && pressed('#other-sets [data-set="PR"]'));
+      document.querySelector('#sets [data-set="all"]').click();
+      ok("All sets closes the other sets' strip", $("#other-sets").hidden && !pressed('#sets [data-set="other"]'));
       const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];
       ok("sorting by price puts the dearest card first", prices[first.id] === Math.max(...Object.values(prices)));
       chip("sort", "cost");

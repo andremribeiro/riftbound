@@ -120,6 +120,7 @@ a.chip { text-decoration: none; }
 }
 .toolbar input { flex: 1; }
 .sets { padding-block: 4px 14px; }
+#other-sets { margin-top: 8px; }
 .sets .chip { flex-direction: column; align-items: stretch; gap: 4px; border-radius: 14px; padding: 8px 14px; text-align: left; }
 .progress { height: 3px; border-radius: 2px; background: var(--soft); overflow: hidden; }
 .chip[aria-pressed="true"] .progress { background: rgb(127 127 127 / .35); }
@@ -334,7 +335,10 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
       <input type="search" id="q" placeholder="Search by name or number" aria-label="Search cards">
       <button type="button" class="btn" id="open-filters">Filters <span class="badge" id="filter-count" hidden></span></button>
     </div>
-    <div class="chips sets" id="sets" aria-label="Sets"></div>
+    <div class="sets" id="sets" aria-label="Sets">
+      <div class="chips" id="main-sets"></div>
+      <div class="chips" id="other-sets" aria-label="Other sets" hidden></div>
+    </div>
     <div class="row count-row"><p class="count" id="count"></p><button type="button" class="btn quiet" id="export-wants" hidden>Copy as Cardmarket wants list</button></div>
     <div class="grid" id="grid"></div>
     <p class="empty" id="empty" hidden>No cards match these filters.</p>
@@ -641,7 +645,10 @@ function buildCollection() {
     b.append(el("span", "", label), el("small"), bar);
     return b;
   };
-  $("#sets").replaceChildren(setChip("all", "All sets"), ...sets.map((s) => setChip(s.id, shortSet(s))));
+  const other = setChip("other", "Other sets");
+  other.setAttribute("aria-controls", "other-sets");
+  $("#main-sets").replaceChildren(setChip("all", "All sets"), ...sets.filter((s) => s.main).map((s) => setChip(s.id, shortSet(s))), other);
+  $("#other-sets").replaceChildren(...sets.filter((s) => !s.main).map((s) => setChip(s.id, shortSet(s))));
   $("#sets").addEventListener("click", (e) => {
     const b = e.target.closest(".chip"); if (!b) return;
     f.set = b.dataset.set;
@@ -692,7 +699,7 @@ function buildCollection() {
 }
 
 function matches(c) {
-  if (f.set !== "all" && c.set !== f.set) return false;
+  if (f.set === "other" ? !c.other : f.set !== "all" && c.set !== f.set) return false;
   const own = qty(c) > 0;
   if ((f.show === "owned" && !own) || (f.show === "missing" && own) || (f.show === "spares" && !spare(c))
     || (f.show === "unpriced" && (!own || prices[c.id] != null))) return false;
@@ -708,7 +715,11 @@ function matches(c) {
 function applyFilters() {
   for (const c of cards) c.t.tile.hidden = !matches(c);
   for (const b of $("#filter-groups").querySelectorAll(".chip")) b.setAttribute("aria-pressed", f[b.dataset.key] === b.dataset.value);
-  for (const b of $("#sets").children) b.setAttribute("aria-pressed", b.dataset.set === f.set);
+  // Other sets stays marked, with its strip open, while one of its sets is picked.
+  const inOther = f.set === "other" || sets.some((s) => s.id === f.set && !s.main);
+  for (const b of $("#sets").querySelectorAll(".chip")) b.setAttribute("aria-pressed", b.dataset.set === f.set || (b.dataset.set === "other" && inOther));
+  $('#sets [data-set="other"]').setAttribute("aria-expanded", inOther);
+  $("#other-sets").hidden = !inOther;
   const active = ["rarity", "domain", "type", "variant"].filter((k) => f[k]).length + (f.show !== "all");
   $("#filter-count").hidden = !active;
   $("#filter-count").textContent = active;
@@ -771,8 +782,8 @@ function renderCollection() {
   $("#worth-label").textContent = `Collection value at Cardmarket trend prices, ${pricesDate}`
     + (unpriced ? `. ${fmt(unpriced)} owned ${unpriced === 1 ? "card has" : "cards have"} no price.` : "");
   $("#show-unpriced").hidden = !unpriced;
-  for (const b of $("#sets").children) {
-    const pool = b.dataset.set === "all" ? cards : cards.filter((c) => c.set === b.dataset.set);
+  for (const b of $("#sets").querySelectorAll(".chip")) {
+    const k = b.dataset.set, pool = k === "all" ? cards : cards.filter((c) => (k === "other" ? c.other : c.set === k));
     const have = pool.filter((c) => qty(c) > 0).length;
     b.querySelector("small").textContent = `${fmt(have)} / ${fmt(pool.length)}`;
     b.querySelector(".progress i").style.width = `${(have / pool.length) * 100}%`;
@@ -1808,15 +1819,15 @@ async function boot() {
     aliases = data.aliases || {};
     BUILD = data.build || "";
     [, , COLS, ROWS] = data.tile;
-    // Newest set first: it's the one being opened. Promos and small releases stay last.
-    const promo = (s) => s.main === false || s.name.includes("Promotional");
-    sets = [...sets.filter((s) => !promo(s)).reverse(), ...sets.filter(promo)];
+    // Newest set first: it's the one being opened. Promos, bundles and starter boxes stay last.
+    sets = [...sets.filter((s) => s.main).reverse(), ...sets.filter((s) => !s.main)];
   } catch (e) {
     status(`Couldn't load the card list (${e.message}). Reload the page to try again.`, true);
     return;
   }
+  const main = new Set(sets.filter((s) => s.main).map((s) => s.id));
   cards.forEach((c, i) => {
-    c.i = i; byId[c.id] = c;
+    c.i = i; byId[c.id] = c; c.other = !main.has(c.set);  // outside the main sets: under the Other sets chip
   });
   for (const [old, id] of Object.entries(aliases)) if (byId[id]) byId[old] = byId[id];  // decks and trades saved with an old id
   const standard = (c) => !c.variant && !LABEL.test(c.name);  // no variant and no label such as "(Starter)"
