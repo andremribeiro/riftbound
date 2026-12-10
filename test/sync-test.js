@@ -199,6 +199,18 @@ function legalDeck() {
       base.t.add.click(); await sleep(50);
       const [x2, a2] = nums();
       ok("set completion counts a card once whichever printing you own", x1 === x0 + 1 && a1 === a0 + 1 && x2 === x1 && a2 === a1 + 1);
+      const topCards = [...document.querySelectorAll("#stat-top .nm")].map((b) => byId[b.dataset.id]);
+      const ownedPriced = cards.filter((x) => qty(x) > 0 && prices[x.id] != null).sort((a, b) => prices[b.id] - prices[a.id]);
+      ok("Most valuable lists your dearest owned printings, at most 10, dearest first", topCards.length > 0
+        && topCards.length === Math.min(10, ownedPriced.length) && topCards.every((x, i) => prices[x.id] === prices[ownedPriced[i].id]));
+      const topLines = [...document.querySelectorAll("#stat-top .trade-line")];
+      ok("a printing you own several copies of shows how many", topLines.some((l) => l.querySelector(".num").textContent.startsWith("×"))
+        && topLines.every((l) => { const x = byId[l.querySelector(".nm").dataset.id]; return l.querySelector(".num").textContent === (qty(x) > 1 ? `×${qty(x)}` : ""); }));
+      const [heldPrices, heldDate] = [prices, pricesDate];
+      prices = {}; pricesDate = null; renderAll();  // what a failed prices.json load leaves
+      ok("without prices, Stats hides the value and says prices aren't loaded", $("#worth").hidden
+        && $("#stat-top").textContent === "Prices aren't loaded.");
+      prices = heldPrices; pricesDate = heldDate; renderAll();
 
       // Meta decks: the real meta.json, checked against the real cards
       const metaProblems = (d) => {
@@ -277,6 +289,8 @@ function legalDeck() {
       __signOutFail = false; $("#signout").click();
       await sleep(300);
       ok("sign-out clears the device copy", !localStorage.getItem("rb-saved").includes(c.id) && document.body.classList.contains("ro"));
+      location.hash = "stats"; await sleep(50);
+      ok("with nothing owned, Most valuable says so", ($("#stat-top")?.textContent ?? "").includes("Cards you own with a price show up here."));
     }
   } catch (e) {
     out.push(`FAIL test crashed: ${e.message}`);
