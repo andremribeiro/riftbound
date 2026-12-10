@@ -34,3 +34,22 @@ assert keys == ["opp-139-221|champion", "opp-139-221|top-8", "opp-247-298|prize-
 assert aliases == {"rad-sp4-005|k-da-special-art-card": "rad-sp4-005"}, aliases
 print("PASS a card TCGplayer lists once under a label isn't added twice, and its old id points to the card")
 print("PASS stamped promos beside an unstamped printing are still added, even when we already have that printing")
+
+# Errors in the sources are corrected by card key; one a source has since fixed is reported, so it can be removed.
+raw = [{"key": "ven-155-166", "name": "Yordle, Kennen - Heart of the Tempest", "classification": {"domain": ["Order", "Chaos"]}},
+       {"key": "rad-003-167", "name": "Bilgewater Tracker", "classification": {"domain": ["Body"]}},
+       {"key": "rad-106-167", "name": "The Good Stuff", "classification": {"domain": ["Chaos"]}}]
+stale = build.correct(raw, {"ven-155-166": {"name": "Kennen - Heart of the Tempest"}, "rad-003-167": {"domain": ["Fury"]},
+                            "rad-106-167": {"domain": ["Chaos"]}})
+assert raw[0]["name"] == "Kennen - Heart of the Tempest" and raw[0]["classification"]["domain"] == ["Order", "Chaos"], raw[0]
+assert raw[1]["classification"]["domain"] == ["Fury"], raw[1]
+assert stale == ["rad-106-167"], stale
+print("PASS a correction replaces the source's name or domain, and one the source already has is reported")
+for bad, why in [({"ven-999-166": {"name": "Gone"}}, "a card no source has any more"),
+                 ({"rad-003-167": {"domains": ["Fury"]}}, "a field it can't set")]:
+    try:
+        build.correct(raw, bad)
+    except AssertionError:
+        print(f"PASS a correction for {why} stops the build")
+    else:
+        raise SystemExit(f"FAIL a correction for {why} was ignored")

@@ -219,6 +219,35 @@ def tcg_cards(known_ids, known_tcg, fetch=get_json):
     return cards, sets, aliases
 
 
+# Errors in the sources, by card key, set to what the printed card shows. The
+# build warns once a source agrees, so an entry that is no longer needed goes.
+CORRECTIONS = {
+    # Riftcodex puts Kennen's Yordle tag in front of the name.
+    "ven-155-166": {"name": "Kennen - Heart of the Tempest"},
+    "ven-197-166": {"name": "Kennen - Heart of the Tempest (Overnumbered)"},
+    # Riot's gallery says Body; the card's frame is Fury red, and Fury decks play it.
+    "rad-003-167": {"domain": ["Fury"]},
+}
+
+
+def correct(raw, corrections=CORRECTIONS):
+    """Apply corrections to the raw records in place; return the keys whose source already agrees."""
+    by_key = {c["key"]: c for c in raw}
+    gone = sorted(set(corrections) - set(by_key))
+    assert not gone, f"corrections for cards no source has any more: {gone}"
+    odd = {k: sorted(set(fix) - {"name", "domain"}) for k, fix in corrections.items() if set(fix) - {"name", "domain"}}
+    assert not odd, f"corrections can only set name and domain: {odd}"
+    stale = []
+    for key, fix in corrections.items():
+        c = by_key[key]
+        before = (c["name"], c["classification"]["domain"])
+        c["name"] = fix.get("name", c["name"])
+        c["classification"]["domain"] = fix.get("domain", c["classification"]["domain"])
+        if (c["name"], c["classification"]["domain"]) == before:
+            stale.append(key)
+    return stale
+
+
 def main(out):
     sets = get_json(f"{API}/sets")["items"]
     for s in sets:
@@ -255,6 +284,8 @@ def main(out):
     keys = [c["key"] for c in raw]
     dupes = {k for k in keys if keys.count(k) > 1}
     assert not dupes, f"duplicate card keys, extend the dedupe rule above: {sorted(dupes)}"
+    for key in correct(raw):
+        print(f"WARN the sources now agree with the correction for {key}; remove it from CORRECTIONS", file=sys.stderr)
 
     with ThreadPoolExecutor(16) as pool:
         futures = [pool.submit(fetch_art, c["media"]["image_url"]) if c["media"].get("image_url") else None for c in raw]
