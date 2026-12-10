@@ -305,8 +305,16 @@ function legalDeck() {
         && leadLacks.every((x, i) => i === 0 || leadLacks[i - 1] <= x)
         && document.querySelector('#meta-tools [data-sort="missing"]').getAttribute("aria-pressed") === "true"
         && document.querySelector('#meta-tools [data-sort="cost"]').getAttribute("aria-pressed") === "false");
+      $("#ignore-runes").click(); await sleep(50);  // once runes don't count, the rune list lacks only its legend and champion
+      const runeTile = $("#meta-list").querySelector('[data-id="meta-runes"]');
+      ok("Ignore runes leaves runes out of what you own, what's missing and the order", $("#ignore-runes").getAttribute("aria-pressed") === "true"
+        && deckNeeds(deckFor("meta-runes"), false).total === deckNeeds(deckFor("meta-runes")).total - 12
+        && runeTile.textContent.includes(`of ${deckNeeds(deckFor("meta-runes"), false).total} cards`)
+        && ![...$("#meta-list").querySelectorAll(".trade-line .nm")].some((x) => / Rune$/.test(x.textContent))
+        && ahead("meta-runes", "meta-dear"));
+      $("#ignore-runes").click(); await sleep(50);
       await sortBy("cost");
-      ok("Cheapest to finish puts them back in order of cost", ahead("meta-runes", "meta-dear"));
+      ok("Cheapest to finish puts them back in order of cost", ahead("meta-runes", "meta-dear") && $("#ignore-runes").getAttribute("aria-pressed") === "false");
       meta.decks.splice(-2); renderAll();
       const top = deckFor($("#meta-list").firstElementChild.dataset.id);
       const firstTile = () => $("#meta-list").firstElementChild;  // the list is rebuilt on redraws; always use the live tile
