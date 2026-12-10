@@ -185,6 +185,21 @@ function legalDeck() {
       $("#delete-deck").click(); await sleep(1000);
       ok("deleting a deck removes it", !__decks.some((x) => x.id === id) && location.hash === "#decks" && !deckOf(id));
 
+      // Stats: set completion counts cards, whichever printing of a card you own
+      const alt = cards.find((x) => x.set === "RAD" && x.variant === "Alt art" && !ownedByName(nameKey(x.name)));
+      const base = printings[nameKey(alt.name)].find((x) => x.set === "RAD" && !x.variant);
+      const nums = () => {
+        const m = (document.querySelector('#stat-sets [data-set="RAD"]')?.textContent ?? "").match(/(\d+) of (\d+) cards.*?(\d+) of (\d+) printings/s);
+        return m ? [+m[1], +m[3]] : [NaN, NaN];
+      };
+      location.hash = "stats"; await sleep(50);
+      const [x0, a0] = nums();
+      alt.t.add.click(); await sleep(50);
+      const [x1, a1] = nums();
+      base.t.add.click(); await sleep(50);
+      const [x2, a2] = nums();
+      ok("set completion counts a card once whichever printing you own", x1 === x0 + 1 && a1 === a0 + 1 && x2 === x1 && a2 === a1 + 1);
+
       // Meta decks: the real meta.json, checked against the real cards
       const metaProblems = (d) => {
         const L = byId[d.legend], chk = checkDeck(d);

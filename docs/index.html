@@ -243,6 +243,13 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .line .step { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); cursor: pointer; line-height: 1; padding: 0; }
 .ro .line .step { visibility: hidden; }
 
+/* Stats */
+.stat-h { margin: 8px 0 10px; }
+.stat-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-bottom: 28px; }
+.stat-set { display: grid; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; }
+.stat-line { display: flex; justify-content: space-between; gap: 8px; }
+.stat-set small { color: var(--ink-2); font-size: 12px; }
+
 /* Friends and trades */
 .panels { display: grid; gap: 16px; max-width: 760px; }
 .panel { display: grid; gap: 12px; padding: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
@@ -355,6 +362,8 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
         <button type="button" class="link worth-label" id="show-unpriced" hidden>Show which</button>
       </div>
     </div>
+    <h2 class="stat-h">Sets</h2>
+    <div class="stat-sets" id="stat-sets"></div>
   </section>
 
   <section id="view-friends" hidden>
@@ -1202,6 +1211,22 @@ function renderMeta() {
   }));
 }
 
+/* ---------- Stats ---------- */
+
+function renderStats() {
+  // A set is complete with one printing of each of its cards; every printing is the collector's count.
+  $("#stat-sets").replaceChildren(...sets.map((s) => {
+    const pool = cards.filter((c) => c.set === s.id), had = new Map();  // name key -> owns any of its printings in this set
+    for (const c of pool) had.set(nameKey(c.name), had.get(nameKey(c.name)) || qty(c) > 0);
+    const x = [...had.values()].filter(Boolean).length, y = had.size, a = pool.filter((c) => qty(c) > 0).length;
+    const row = el("div", "stat-set"); row.dataset.set = s.id;
+    const head = el("div", "stat-line"); head.append(el("strong", "", shortSet(s)), el("span", "num", `${Math.floor((x / y) * 100)}%`));
+    const bar = el("span", "progress"), fill = el("i"); fill.style.width = `${(x / y) * 100}%`; bar.append(fill);
+    row.append(head, bar, el("span", "num", `${fmt(x)} of ${fmt(y)} cards`), el("small", "num", `${fmt(a)} of ${fmt(pool.length)} printings`));
+    return row;
+  }));
+}
+
 /* ---------- Friends and trades ---------- */
 
 // Online only: unlike counts and decks, these aren't queued on the device.
@@ -1545,6 +1570,7 @@ function renderAll() {
   if (!$("#view-decks").hidden) renderDecks();
   if (!$("#view-deck").hidden) renderEditor();
   if (!$("#view-meta").hidden) renderMeta();
+  if (!$("#view-stats").hidden) renderStats();
   if (!$("#view-friends").hidden) renderFriends();
   if (!$("#view-friend").hidden) renderFriend();
   renderTradeBar();
