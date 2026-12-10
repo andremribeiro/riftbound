@@ -874,18 +874,19 @@ function checkDeck(d) {
   return { main, runes, fields, issues: [...new Set(issues)], warnings: [...new Set(warnings)], legal: !issues.length };
 }
 
-function deckNeeds(d) {  // what you own of the deck, and what the rest costs
+function deckNeeds(d) {  // what you own of the deck, which copies are missing ([name key, copies]) and what they cost
   const need = new Map();
   const add = (c, n) => need.set(nameKey(c.name), (need.get(nameKey(c.name)) || 0) + n);
   if (byId[d.legend]) add(byId[d.legend], 1);
   for (const [c, n] of deckEntries(d)) add(c, n);
   let total = 0, have = 0, cost = 0, unpriced = 0;
+  const wants = [];
   for (const [k, n] of need) {
     const own = Math.min(n, ownedByName(k)), p = cheapest(k);
     total += n; have += own;
-    if (n > own) { if (p == null) unpriced += n - own; else cost += (n - own) * p; }
+    if (n > own) { wants.push([k, n - own]); if (p == null) unpriced += n - own; else cost += (n - own) * p; }
   }
-  return { total, have, cost, unpriced };
+  return { total, have, cost, unpriced, wants };
 }
 
 function saveDeck(d) {
@@ -1034,12 +1035,9 @@ function renderDeckList(d, L) {
   const ownLine = el("p", "num", own.have === own.total ? "You own every card in this deck."
     : `You own ${own.have} of ${own.total} cards. The missing ones cost about ${euro(own.cost)} at Cardmarket trend prices${own.unpriced ? `, plus ${own.unpriced} without a price` : ""}.`);
   ownLine.style.margin = "0";
-  const short = new Map();  // name key -> copies the deck needs that you don't own
-  for (const [c, n] of [[L, 1], ...deckEntries(d)]) short.set(nameKey(c.name), (short.get(nameKey(c.name)) || 0) + n);
-  const wants = [...short].map(([k, n]) => [k, n - Math.min(n, ownedByName(k))]).filter(([, n]) => n > 0);
   const exportBtn = el("button", "btn", "Copy missing cards for Cardmarket"); exportBtn.type = "button";
-  exportBtn.hidden = !wants.length;
-  exportBtn.onclick = () => showWants(`Wants list for ${d.name || "this deck"}`, wants.map(([k, n]) => `${n}x ${cmName(firstOf[k])}`));
+  exportBtn.hidden = !own.wants.length;
+  exportBtn.onclick = () => showWants(`Wants list for ${d.name || "this deck"}`, own.wants.map(([k, n]) => `${n}x ${cmName(firstOf[k])}`));
   const checks = el("ul", "checks");
   if (chk.legal) checks.append(el("li", "ok", "This deck is legal."));
   for (const t of chk.issues) checks.append(el("li", "bad", t));
