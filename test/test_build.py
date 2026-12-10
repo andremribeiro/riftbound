@@ -53,3 +53,9 @@ for bad, why in [({"ven-999-166": {"name": "Gone"}}, "a card no source has any m
         print(f"PASS a correction for {why} stops the build")
     else:
         raise SystemExit(f"FAIL a correction for {why} was ignored")
+
+# Main sets are the booster expansions; the source has no set type, so promos and starter boxes are named.
+kinds = {s["set_id"]: build.is_main(s) for s in [{"set_id": "VEN", "name": "Vendetta"},
+         {"set_id": "OGS", "name": "Origins: Proving Grounds"}, {"set_id": "PR", "name": "Riftbound Promotional Cards"}]}
+assert kinds == {"VEN": True, "OGS": False, "PR": False}, kinds
+print("PASS only booster expansions are main sets, not promos or the Proving Grounds starter box")

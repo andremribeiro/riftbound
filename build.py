@@ -248,10 +248,19 @@ def correct(raw, corrections=CORRECTIONS):
     return stale
 
 
+# The source has no set type: main sets are the booster expansions, so promo
+# sets and starter boxes (named here) sort and show with the extras.
+STARTERS = {"OGS"}  # Origins: Proving Grounds, the two-player starter box
+
+
+def is_main(s):
+    return "Promotional" not in s["name"] and s["set_id"] not in STARTERS
+
+
 def main(out):
     sets = get_json(f"{API}/sets")["items"]
     for s in sets:
-        s["main"] = "Promotional" not in s["name"]
+        s["main"] = is_main(s)
     raw = fetch_cards()
     # Card ids stay Riftcodex's, so saved collections keep matching; Riot's
     # gallery only fills in sets Riftcodex hasn't added yet.
