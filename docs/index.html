@@ -335,9 +335,9 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
       <input type="search" id="q" placeholder="Search by name or number" aria-label="Search cards">
       <button type="button" class="btn" id="open-filters">Filters <span class="badge" id="filter-count" hidden></span></button>
     </div>
-    <div class="sets" id="sets" aria-label="Sets">
+    <div class="sets" id="sets" role="group" aria-label="Sets">
       <div class="chips" id="main-sets"></div>
-      <div class="chips" id="other-sets" aria-label="Other sets" hidden></div>
+      <div class="chips" id="other-sets" role="group" aria-label="Other sets" hidden></div>
     </div>
     <div class="row count-row"><p class="count" id="count"></p><button type="button" class="btn quiet" id="export-wants" hidden>Copy as Cardmarket wants list</button></div>
     <div class="grid" id="grid"></div>
@@ -645,9 +645,7 @@ function buildCollection() {
     b.append(el("span", "", label), el("small"), bar);
     return b;
   };
-  const other = setChip("other", "Other sets");
-  other.setAttribute("aria-controls", "other-sets");
-  $("#main-sets").replaceChildren(setChip("all", "All sets"), ...sets.filter((s) => s.main).map((s) => setChip(s.id, shortSet(s))), other);
+  $("#main-sets").replaceChildren(setChip("all", "All sets"), ...sets.filter((s) => s.main).map((s) => setChip(s.id, shortSet(s))), setChip("other", "Other sets"));
   $("#other-sets").replaceChildren(...sets.filter((s) => !s.main).map((s) => setChip(s.id, shortSet(s))));
   $("#sets").addEventListener("click", (e) => {
     const b = e.target.closest(".chip"); if (!b) return;
@@ -718,7 +716,6 @@ function applyFilters() {
   // Other sets stays marked, with its strip open, while one of its sets is picked.
   const inOther = f.set === "other" || sets.some((s) => s.id === f.set && !s.main);
   for (const b of $("#sets").querySelectorAll(".chip")) b.setAttribute("aria-pressed", b.dataset.set === f.set || (b.dataset.set === "other" && inOther));
-  $('#sets [data-set="other"]').setAttribute("aria-expanded", inOther);
   $("#other-sets").hidden = !inOther;
   const active = ["rarity", "domain", "type", "variant"].filter((k) => f[k]).length + (f.show !== "all");
   $("#filter-count").hidden = !active;
