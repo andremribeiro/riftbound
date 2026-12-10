@@ -193,6 +193,10 @@ function legalDeck() {
       ok(`every meta deck names real cards, is legal and unbanned, and links to its source${badMeta.length ? `: ${JSON.stringify(badMeta)}` : ""}`,
         meta.decks.length > 0 && !!meta.updated && !badMeta.length);
       location.hash = "meta"; await sleep(100);
+      ok("Meta sits under Decks: the Decks tab and the Meta switch are current",
+        document.querySelector(".tabbar [data-tab=decks]").getAttribute("aria-current") === "page"
+        && document.querySelector('#view-meta .view-switch a[href="#meta"]')?.getAttribute("aria-current") === "page"
+        && !document.querySelector('[data-tab="meta"]'));
       const shown = [...$("#meta-list").children].map((t) => meta.decks.find((d) => d.id === t.dataset.id));
       const left = shown.map((d) => deckNeeds(d).cost), top = shown[0];
       ok("the Meta tab lists every deck, cheapest to finish first", shown.length === meta.decks.length && shown.every(Boolean)

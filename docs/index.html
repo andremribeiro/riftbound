@@ -91,7 +91,11 @@ input[type="search"], input[type="email"], input[type="password"], .deck-name {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--line); background: var(--surface); font-size: 14px; font-weight: 500; white-space: nowrap;
 }
-.chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.chip[aria-pressed="true"], .chip[aria-current] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+a.chip { text-decoration: none; }
+.view-switch { padding-block: 0 14px; }
+#meta-summary { margin: 0 0 14px; }
+#view-meta .head { min-height: 64px; }  /* as tall as Decks' head with its New deck button, so the switch doesn't jump */
 .chip small { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 
@@ -286,7 +290,6 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     <nav class="tabs" aria-label="Sections">
       <a href="#collection" data-tab="collection">Collection</a>
       <a href="#decks" data-tab="decks">Decks</a>
-      <a href="#meta" data-tab="meta">Meta</a>
       <a href="#friends" data-tab="friends">Friends<span class="badge" hidden></span></a>
     </nav>
     <div class="account" id="who" hidden><span id="who-email"></span><button type="button" class="link" id="signout">Sign out</button></div>
@@ -335,17 +338,15 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
       <h1>Decks</h1>
       <button type="button" class="btn primary" id="new-deck">New deck</button>
     </div>
+    <nav class="chips view-switch" aria-label="Decks"><a class="chip" href="#decks">Your decks</a><a class="chip" href="#meta">Meta</a></nav>
     <div class="decks" id="deck-list"></div>
     <p class="empty" id="no-decks" hidden>No decks yet. Start one with New deck and pick a legend.</p>
   </section>
 
   <section id="view-meta" hidden>
-    <div class="head">
-      <div>
-        <h1>Meta</h1>
-        <p class="summary" id="meta-summary"></p>
-      </div>
-    </div>
+    <div class="head"><h1>Decks</h1></div>
+    <nav class="chips view-switch" aria-label="Decks"><a class="chip" href="#decks">Your decks</a><a class="chip" href="#meta">Meta</a></nav>
+    <p class="summary" id="meta-summary"></p>
     <div class="decks" id="meta-list"></div>
   </section>
 
@@ -403,7 +404,6 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
 <nav class="tabbar" aria-label="Sections">
   <a href="#collection" data-tab="collection">Collection</a>
   <a href="#decks" data-tab="decks">Decks</a>
-  <a href="#meta" data-tab="meta">Meta</a>
   <a href="#friends" data-tab="friends">Friends<span class="badge" hidden></span></a>
 </nav>
 
@@ -1519,7 +1519,10 @@ function route() {
   const friendId = h.startsWith("friend-") ? h.slice(7) : null;
   const view = ui.deck ? "deck" : friendId ? "friend" : ["decks", "meta", "friends"].includes(h) ? h : "collection";
   for (const v of ["collection", "decks", "deck", "meta", "friends", "friend"]) $(`#view-${v}`).hidden = v !== view;
-  const tab = { deck: "decks", friend: "friends" }[view] || view;
+  const tab = { deck: "decks", meta: "decks", friend: "friends" }[view] || view;
+  for (const a of document.querySelectorAll(".view-switch a")) {
+    if (a.getAttribute("href") === `#${view}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
   for (const a of document.querySelectorAll("[data-tab]")) {
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
