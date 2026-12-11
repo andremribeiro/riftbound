@@ -35,6 +35,11 @@ assert aliases == {"rad-sp4-005|k-da-special-art-card": "rad-sp4-005"}, aliases
 print("PASS a card TCGplayer lists once under a label isn't added twice, and its old id points to the card")
 print("PASS stamped promos beside an unstamped printing are still added, even when we already have that printing")
 
+# A printing without a picture is looked up in Riot's gallery under the gallery's own id for it.
+keys = [build.gallery_key(r) for r in ["unl-t02-t05", "unl-t01", "rad-008-167", "unl-229*-219", "unl-r03b"]]
+assert keys == ["unl-t02", "unl-t01", "rad-008-167", "unl-229-star-219", "unl-r03b"], keys
+print("PASS a double-sided token is looked up by its front in Riot's gallery, and a signature by its spelled-out star")
+
 # Errors in the sources are corrected by card key; one a source has since fixed is reported, so it can be removed.
 raw = [{"key": "ven-155-166", "name": "Yordle, Kennen - Heart of the Tempest", "classification": {"domain": ["Order", "Chaos"]}},
        {"key": "rad-003-167", "name": "Bilgewater Tracker", "classification": {"domain": ["Body"]}},

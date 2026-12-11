@@ -105,9 +105,11 @@ def parse_gallery(page, skip_sets):
     tags_of = lambda c: c.get("tags", {}).get("tags", [])
     token = lambda c: types_of(c)[:1] in ([], ["Unit"], ["Gear"], ["Spell"]) and "energy" not in c
     champions = {c["name"] for c in items if types_of(c)[:1] == ["Unit"] and c["name"] in tags_of(c) and not token(c)}
-    cards, sets = [], {}
+    cards, sets, art = [], {}, {}
     for c in items:
         set_id, set_name = c["set"]["value"]["id"], c["set"]["value"]["label"]
+        if url := c.get("cardImage", {}).get("url"):
+            art[c["id"]] = url  # every card's picture, for printings another source lists without one
         if set_id in skip_sets:
             continue
         sets[set_id] = set_name
@@ -141,7 +143,15 @@ def parse_gallery(page, skip_sets):
             "orientation": c["orientation"],
             "metadata": {"clean_name": name, "alternate_art": False, "overnumbered": False, "signature": False},
         })
-    return cards, sets
+    return cards, sets, art
+
+
+def gallery_key(rid):
+    """The id Riot's gallery gives a printing: signatures spell the star ("unl-229*-219" is "unl-229-star-219"),
+    and a double-sided token only TCGplayer lists ("unl-t02-t05", Bird // Gold) is its front ("unl-t02")."""
+    if re.fullmatch(r"[a-z0-9]+-t\d+-t\d+", rid):
+        return rid.rsplit("-", 1)[0]
+    return rid.replace("*-", "-star-")
 
 
 def official_cards(skip_sets):
@@ -305,7 +315,7 @@ def main(out):
     raw = fetch_cards()
     # Card ids stay Riftcodex's, so saved collections keep matching; Riot's
     # gallery only fills in sets Riftcodex hasn't added yet.
-    extra, extra_sets = official_cards({s["set_id"] for s in sets})
+    extra, extra_sets, gallery_art = official_cards({s["set_id"] for s in sets})
     raw += extra
     # A set only in the gallery has no release date here; it sorts after the known ones.
     sets += [{"set_id": k, "name": v, "published_on": "9999", "main": True} for k, v in extra_sets.items()]
@@ -347,6 +357,15 @@ def main(out):
         except Exception as e:  # TCGplayer has no picture yet for some new or promo printings (403)
             images.append(None)
             print(f"WARN no art for {c['key']}: {e}", file=sys.stderr)
+    # Riot's gallery may show a printing whose source had no picture. A labelled printing ("|prize-wall") is a
+    # different card from the gallery's, so it doesn't take that one; borrow_art decides for those.
+    for i, c in enumerate(raw):
+        url = gallery_art.get(gallery_key(c["riftbound_id"]))
+        if images[i] is None and url and "|" not in c["key"]:
+            try:
+                images[i], c["media"]["image_url"] = fetch_art(url), url
+            except Exception as e:
+                print(f"WARN no gallery art for {c['key']}: {e}", file=sys.stderr)
     art_from = borrow_art(raw, images)
     missing = [c["key"] for c, im in zip(raw, images) if im is None]
 
