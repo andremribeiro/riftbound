@@ -162,6 +162,16 @@ function legalDeck() {
         perRow().length === 4 && autoCols !== 2 && cols() === 2 && perRow().every((s) => s.value === "2") && local.get("rb-per-row") === 2);
       pickRow(perRow()[0], ""); await sleep(50);
       ok("Per row: auto fits the width again", cols() === autoCols && perRow().every((s) => s.value === "") && local.get("rb-per-row") === 0);
+      // A signature shown with its unsigned printing's picture says it's the signed card, on its tile and in its details.
+      // Made from a real signature, so the check holds whichever pictures the sources lack today.
+      const signedCard = cards.find((x) => x.variant === "Signature" && cards.some((y) => y.name === x.name && y.variant === "Overnumbered"));
+      const twin = cards.find((x) => x.name === signedCard.name && x.variant === "Overnumbered");
+      const lent = { ...signedCard, art: true, artFrom: twin.id }, own = { ...signedCard, art: true, artFrom: undefined };
+      openCard(lent); await sleep(50);
+      ok("a signature shown with its unsigned printing's picture is marked Signed, and its details say the picture lacks the signature",
+        makeTile(lent).tile.querySelector(".signed")?.textContent === "Signed" && !makeTile(own).tile.querySelector(".signed")
+        && $("#card-body").textContent.includes(`No picture of the signed card yet; this one is ${shortSet(sets.find((s) => s.id === twin.set))} ${twin.no}, without the signature.`));
+      $("#card").close();
       const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];
       ok("sorting by price puts the dearest card first", prices[first.id] === Math.max(...Object.values(prices)));
       chip("sort", "cost");
