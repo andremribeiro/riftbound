@@ -22,6 +22,7 @@ if (restart) {
   localStorage.setItem("rb-owner", JSON.stringify("u1"));
   localStorage.setItem("rb-saved", JSON.stringify({ "ogn-001-298": 2 }));
   localStorage.setItem("rb-pending", JSON.stringify({ "ogn-001-298": 5 }));
+  localStorage.setItem("rb-per-row", "5");
   __decks = [{ id: "33333333-3333-4333-8333-333333333333", user_id: "u1", name: "Linked deck", legend: null, champion: null, cards: {}, updated_at: "2026-11-25T00:00:00Z" }];
 }
 const wait = () => new Promise((r) => setTimeout(r, __latency));

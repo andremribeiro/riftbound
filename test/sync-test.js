@@ -48,6 +48,9 @@ function legalDeck() {
       $("#password").value = "evenlonger"; $("#login").requestSubmit(); await sleep(100);
       ok("the new password is saved and the form closes", __newPassword === "evenlonger" && $("#login").hidden);
       ok("a change queued before closing the app saves on the next start", server() === 5 && qty(c) === 5 && !Object.keys(queued()).length);
+      location.hash = "collection"; await sleep(100);
+      ok("the Per row picked before closing the app applies on the next start", getComputedStyle($("#grid")).gridTemplateColumns.split(" ").length === 5
+        && [...document.querySelectorAll("select.per-row")].every((s) => s.value === "5"));
     } else {
       // Deck rules on real cards
       const { L, champ, deck } = legalDeck();
@@ -151,6 +154,14 @@ function legalDeck() {
         && !$("#other-sets").hidden && pressed('#sets [data-set="other"]') && pressed('#other-sets [data-set="PR"]'));
       document.querySelector('#sets [data-set="all"]').click();
       ok("All sets closes the other sets' strip", $("#other-sets").hidden && !pressed('#sets [data-set="other"]'));
+      // Per row: one choice for every card grid, from any view's picker, kept on this device; auto fits the width again.
+      const perRow = () => [...document.querySelectorAll("select.per-row")], cols = () => getComputedStyle($("#grid")).gridTemplateColumns.split(" ").length;
+      const pickRow = (s, v) => { s.value = v; s.dispatchEvent(new Event("change")); }, autoCols = cols();
+      pickRow(perRow()[1], "2"); await sleep(50);
+      ok("Per row, picked in another view, sets the collection's columns and every picker, and is kept",
+        perRow().length === 4 && autoCols !== 2 && cols() === 2 && perRow().every((s) => s.value === "2") && local.get("rb-per-row") === 2);
+      pickRow(perRow()[0], ""); await sleep(50);
+      ok("Per row: auto fits the width again", cols() === autoCols && perRow().every((s) => s.value === "") && local.get("rb-per-row") === 0);
       const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];
       ok("sorting by price puts the dearest card first", prices[first.id] === Math.max(...Object.values(prices)));
       chip("sort", "cost");
@@ -348,8 +359,8 @@ function legalDeck() {
         && lineOf(none[0]).querySelector(".need").textContent === `need ${none[1]}` && needSum === o.total - o.have);
       $("#as-tiles").click(); await sleep(50);
       const cardTiles = [...all().querySelectorAll(".tile")], tileOf = (c) => all().querySelector(`.art[data-id="${c.id}"]`).closest(".tile");
-      ok("Cards as tiles shows the open list as tiles with copies, set and number and a need badge, dimming what you own none of",
-        $("#as-tiles").getAttribute("aria-pressed") === "true" && all().open && !all().querySelector(".trade-line, .add")
+      ok("Cards as tiles shows the open list as tiles with copies, set and number and a need badge, dimming what you own none of, and a Per row picker",
+        $("#as-tiles").getAttribute("aria-pressed") === "true" && all().open && !all().querySelector(".trade-line, .add") && !$("#meta-tools .per-row").hidden
         && JSON.stringify(cardTiles.map((t) => [t.querySelector(".art").dataset.id, t.querySelector(".qty").textContent, t.querySelector(".meta span").textContent]))
           === JSON.stringify(want.map(([c, n]) => [c.id, String(n), setNo(c)]))
         && !tileOf(full[0]).classList.contains("missing") && !tileOf(full[0]).querySelector(".need")
@@ -360,7 +371,8 @@ function legalDeck() {
       ok("a meta deck's tile opens its card", $("#card").open && sheetCard === want[1][0]);
       $("#card").close();
       $("#as-tiles").click(); await sleep(50);
-      ok("switching tiles off shows lines again", $("#as-tiles").getAttribute("aria-pressed") === "false" && !all().querySelector(".tile")
+      ok("switching tiles off shows lines again and hides Per row", $("#as-tiles").getAttribute("aria-pressed") === "false" && !all().querySelector(".tile")
+        && $("#meta-tools .per-row").hidden
         && all().querySelectorAll(".trade-line").length === want.length);
       for (const x of owning) { x.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); }
       await sleep(50);
