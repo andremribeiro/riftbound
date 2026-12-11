@@ -318,10 +318,63 @@ function legalDeck() {
       meta.decks.splice(-2); renderAll();
       const top = deckFor($("#meta-list").firstElementChild.dataset.id);
       const firstTile = () => $("#meta-list").firstElementChild;  // the list is rebuilt on redraws; always use the live tile
-      const missing = () => firstTile().querySelector(":scope > details:not(.more)");  // the lead list's, not the fold
+      const missing = () => firstTile().querySelector(":scope > details:not(.more, .cards)");  // the lead list's, not the folds
       missing().open = true; await sleep(50); renderAll();
-      ok("a meta deck lists its missing cards, and stays open when the page redraws", missing().open
-        && missing().querySelectorAll(".trade-line").length === deckNeeds(top).wants.length);
+      const setNo = (c) => `${c.set} ${c.no}`, texts = (root, sel) => [...root.querySelectorAll(sel)].map((x) => x.textContent);
+      ok("a meta deck lists its missing cards with set and number, and stays open when the page redraws", missing().open
+        && JSON.stringify(texts(missing(), ".trade-line .muted")) === JSON.stringify(deckNeeds(top).wants.map(([k]) => setNo(firstOf[k]))));
+      // Every card of the list, legend first, in the editor's sections; lines by default, tiles behind the switch.
+      const home = () => $("#meta-list").querySelector(`[data-id="${top.id}"]`);  // owning cards below can reorder the lists
+      const all = () => home().querySelector(":scope > details.cards");
+      const want = [[byId[top.legend], 1], ...deckSections(top).flatMap(([, rows]) => rows)];
+      const raw = [[top.legend, 1], [top.champion, 1], ...Object.entries(top.cards)].map(([id, n]) => `${id}:${n}`).sort();
+      ok("All cards holds the legend, the champion and every card of the list, and is empty until opened", all().children.length === 1
+        && JSON.stringify(want.map(([c, n]) => `${c.id}:${n}`).sort()) === JSON.stringify(raw)
+        && all().querySelector("summary").textContent === `All cards (${2 + Object.values(top.cards).reduce((x, n) => x + n, 0)})`);
+      // Own all copies of one card and all but one of another, so owned, partly owned and missing rows are each checked.
+      const once = (c) => want.filter(([x]) => nameKey(x.name) === nameKey(c.name)).length === 1;
+      const fresh = want.slice(2).filter(([c]) => once(c) && !ownedByName(nameKey(c.name)));
+      const part = fresh.find(([, n]) => n > 1), full = fresh.find((r) => r !== part), none = fresh.find((r) => r !== part && r !== full);
+      const owning = [...Array(full[1]).fill(full[0]), ...Array(part[1] - 1).fill(part[0])];
+      for (const x of owning) x.t.add.click();
+      await sleep(50);
+      all().open = true; await sleep(50);
+      const lineOf = (c) => [...all().querySelectorAll(".trade-line")][want.findIndex(([x]) => x === c)];
+      const o = deckNeeds(top), needSum = texts(all(), ".trade-line .need").reduce((x, t) => x + (+t.replace("need ", "") || 0), 0);
+      ok("All cards lists every card with its copies, set and number, and how many you're short of",
+        JSON.stringify(texts(all(), ".trade-line .num")) === JSON.stringify(want.map(([, n]) => `${n}×`))
+        && JSON.stringify(texts(all(), ".trade-line .muted")) === JSON.stringify(want.map(([c]) => setNo(c)))
+        && lineOf(full[0]).querySelector(".need").textContent === "" && lineOf(part[0]).querySelector(".need").textContent === "need 1"
+        && lineOf(none[0]).querySelector(".need").textContent === `need ${none[1]}` && needSum === o.total - o.have);
+      $("#as-tiles").click(); await sleep(50);
+      const cardTiles = [...all().querySelectorAll(".tile")], tileOf = (c) => all().querySelector(`.art[data-id="${c.id}"]`).closest(".tile");
+      ok("Cards as tiles shows the open list as tiles with copies, set and number and a need badge, dimming what you own none of",
+        $("#as-tiles").getAttribute("aria-pressed") === "true" && all().open && !all().querySelector(".trade-line, .add")
+        && JSON.stringify(cardTiles.map((t) => [t.querySelector(".art").dataset.id, t.querySelector(".qty").textContent, t.querySelector(".meta span").textContent]))
+          === JSON.stringify(want.map(([c, n]) => [c.id, String(n), setNo(c)]))
+        && !tileOf(full[0]).classList.contains("missing") && !tileOf(full[0]).querySelector(".need")
+        && !tileOf(part[0]).classList.contains("missing") && tileOf(part[0]).querySelector(".need")?.textContent === "need 1"
+        && tileOf(part[0]).querySelector(".art").getAttribute("aria-label") === `${part[1]} ${plainName(part[0])}, need 1, details`
+        && tileOf(none[0]).classList.contains("missing") && tileOf(none[0]).querySelector(".need")?.textContent === `need ${none[1]}`);
+      cardTiles[1].querySelector(".art").click(); await sleep(50);
+      ok("a meta deck's tile opens its card", $("#card").open && sheetCard === want[1][0]);
+      $("#card").close();
+      $("#as-tiles").click(); await sleep(50);
+      ok("switching tiles off shows lines again", $("#as-tiles").getAttribute("aria-pressed") === "false" && !all().querySelector(".tile")
+        && all().querySelectorAll(".trade-line").length === want.length);
+      for (const x of owning) { x.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); }
+      await sleep(50);
+      // A name on two lines (the Chosen Champion, and more copies in Units) splits what's missing between them.
+      // Owning one copy is the case that shows it: 2 missing, not 2 on each line.
+      const chosen = byId[top.champion], dup = { ...top, id: "meta-dup", cards: { [chosen.id]: 2 } };
+      chosen.t.add.click(); await sleep(50);
+      meta.open.add("cards-meta-dup");
+      const dupNeeds = texts(allCards(dup, deckNeeds(dup)), ".trade-line .need").slice(1);  // after the legend's line
+      meta.open.delete("cards-meta-dup");
+      const s = 3 - ownedByName(nameKey(chosen.name)), a = Math.min(1, s), nd = (x) => (x ? `need ${x}` : "");
+      ok("a card that is both the Chosen Champion and in Units splits what you need between its two lines",
+        s > 0 && s < 3 && JSON.stringify(dupNeeds) === JSON.stringify([nd(a), nd(s - a)]));
+      chosen.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); await sleep(50);
       [...firstTile().querySelectorAll("button")].find((x) => x.textContent === "Build this deck").click(); await sleep(100);
       const built = deckOf(location.hash.slice(6));
       ok("Build this deck copies the list into your decks, named for its player, and opens it", location.hash.startsWith("#deck-") && !!built

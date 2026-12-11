@@ -215,6 +215,17 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .deck details { grid-column: 1 / -1; font-size: 14px; }
 .deck summary { cursor: pointer; color: var(--ink-2); padding-block: 2px 6px; }
 .meta-alt { border-top: 1px solid var(--line); padding-block: 10px 2px; }
+/* A meta list's cards: one set of columns for all rows, so set numbers line up; tiles small enough for three across a deck tile. */
+.deck .rows { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.deck .rows > * { grid-column: 1 / -1; }
+.deck .rows .trade-line { grid-template-columns: subgrid; }
+.deck .rows .price, .deck .rows .need { justify-self: end; }
+.deck .tile .need {  /* where the add button sits on other tiles */
+  position: absolute; right: 6px; bottom: 6px; padding: 0 8px; border-radius: 999px; line-height: 22px;
+  background: var(--surface); font-weight: 650; box-shadow: 0 2px 8px rgb(0 0 0 / .25); pointer-events: none;
+}
+.deck .grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px 8px; }
+.deck .grid > h3 { grid-column: 1 / -1; }
 
 .deck-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-block: 8px 16px; }
 .deck-name { flex: 1 1 220px; font-size: 20px; font-weight: 600; border-radius: 12px; }
@@ -237,12 +248,13 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .tally b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
 .tally span { font-size: 12px; color: var(--ink-2); }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
-.section h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; }
+.section h3, .deck .cards h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; }
+.deck .cards h3 { margin: 8px 0 2px; }
 .lines { list-style: none; margin: 0; padding: 0; }
 .line { display: grid; grid-template-columns: 28px 22px minmax(0, 1fr) auto 28px; gap: 8px; align-items: center; padding-block: 4px; font-size: 14px; }
 .line .n { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
 .line .nm { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.line .need { font-size: 12px; color: var(--warn); white-space: nowrap; }
+.line .need, .deck .need { font-size: 12px; color: var(--warn); white-space: nowrap; }
 .line .step { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); cursor: pointer; line-height: 1; padding: 0; }
 .ro .line .step { visibility: hidden; }
 
@@ -362,8 +374,8 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     <nav class="chips view-switch" aria-label="Decks"><a class="chip" href="#decks">Your decks</a><a class="chip" href="#meta">Meta</a></nav>
     <!-- TopDeck.gg's API terms require a visible credit and link wherever its lists show -->
     <p class="summary" id="meta-note"><span id="meta-summary"></span> Data provided by <a href="https://topdeck.gg" target="_blank" rel="noopener">TopDeck.gg</a>.</p>
-    <div class="chips" id="meta-tools" role="group" aria-label="Order and count">
-      <button type="button" class="chip" data-sort="cost">Cheapest to finish</button><button type="button" class="chip" data-sort="missing">Fewest missing</button><button type="button" class="chip" id="ignore-runes">Ignore runes</button>
+    <div class="chips" id="meta-tools" role="group" aria-label="Order, count and view">
+      <button type="button" class="chip" data-sort="cost">Cheapest to finish</button><button type="button" class="chip" data-sort="missing">Fewest missing</button><button type="button" class="chip" id="ignore-runes">Ignore runes</button><button type="button" class="chip" id="as-tiles">Cards as tiles</button>
     </div>
     <div class="decks" id="meta-list"></div>
   </section>
@@ -1165,8 +1177,8 @@ function buildDecks() {
 // meta.json lists top decks from recent events by card name; meta.py rebuilds it
 // daily from TopDeck.gg's API. Each list becomes a deck shaped like yours, so
 // ownership, prices and the rules check work on it unchanged.
-const meta = { decks: [], updated: null, error: null, open: new Set(),  // open: keys of the open details (a deck id, or more-<legend>)
-  view: local.get("rb-meta-view", { sort: "cost", runes: true }) };      // the order and whether runes count, kept for next time
+const meta = { decks: [], updated: null, error: null, open: new Set(),  // open: keys of the open details (a deck id, cards-<deck id> or more-<legend>)
+  view: local.get("rb-meta-view", { sort: "cost", runes: true }) };      // the order, whether runes count and whether cards show as tiles, kept for next time
 const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 
 function metaDeck(m, i) {
@@ -1201,7 +1213,8 @@ function renderMeta() {
     : !meta.updated ? "Loading meta decks…"
     : `Top decks from recent events, as of ${shortDate(meta.updated)}.`
       + (decksError ? ` Your decks couldn't load (${decksError}), so building one is off for now.` : "");
-  for (const b of $("#meta-tools").children) b.setAttribute("aria-pressed", b.dataset.sort ? b.dataset.sort === meta.view.sort : !meta.view.runes);
+  const toggles = { "ignore-runes": !meta.view.runes, "as-tiles": !!meta.view.tiles };
+  for (const b of $("#meta-tools").children) b.setAttribute("aria-pressed", b.dataset.sort ? b.dataset.sort === meta.view.sort : toggles[b.id]);
   // Cheapest to finish = least left to buy; cards without a price can't be counted in euros, so missing copies
   // break ties. Fewest missing is the other way round.
   const left = (o) => o.total - o.have;
@@ -1211,6 +1224,7 @@ function renderMeta() {
   // the rest fold under it. A Map keeps first-insertion order, so tiles come closest first too.
   const byLegend = new Map();
   for (const r of rows) (byLegend.get(r[0].legend) ?? byLegend.set(r[0].legend, []).get(r[0].legend)).push(r);
+  for (const a of $("#meta-list").querySelectorAll(".art")) artIO.unobserve(a);  // tiles thrown away before scrolling into view
   $("#meta-list").replaceChildren(...[...byLegend.values()].map(([[d, own], ...more]) => {
     const box = el("div", "deck"); box.dataset.id = d.id;
     const thumb = el("div", "thumb"); if (byId[d.legend]) sprite(thumb, byId[d.legend]);
@@ -1239,7 +1253,7 @@ function folding(details, key) {
 }
 
 // One list's lines in a tile: where it placed, how much of it you own, its problems and a build button;
-// then its missing cards, if any.
+// then its missing cards, if any, and all its cards.
 function metaList(d, own) {
   const src = el("a", "", d.event); src.href = d.source; src.target = "_blank"; src.rel = "noopener";
   const from = el("p"); from.append(`${d.player}, ${d.placement} at `, src, `, ${shortDate(d.date)}`);
@@ -1254,25 +1268,69 @@ function metaList(d, own) {
   build.setAttribute("aria-label", `Build this deck: ${d.name}, ${d.player}, ${d.placement} at ${d.event}`);
   build.disabled ||= !!decksError;
   lines.push(build);
-  if (!own.wants.length) return [lines, []];
-  const list = folding(el("details"), d.id);
-  list.append(el("summary", "", `Missing cards (${own.total - own.have})`));
+  if (!own.wants.length) return [lines, [allCards(d, own)]];
+  const list = folding(el("details"), d.id), rows = el("div", "rows");
+  list.append(el("summary", "", `Missing cards (${own.total - own.have})`), rows);
   for (const [k, n] of own.wants) {
-    const c = firstOf[k], p = cheapest(k), line = el("div", "trade-line");
-    const nm = el("button", "nm", plainName(c)); nm.type = "button"; nm.onclick = () => openCard(c);
-    line.append(el("span", "num", `${n}×`), nm, el("span", "price", euro(p == null ? null : n * p)));
-    list.append(line);
+    const c = firstOf[k], p = cheapest(k);
+    rows.append(cardLine(c, n, el("span", "price", euro(p == null ? null : n * p))));
   }
-  return [lines, [list]];
+  return [lines, [list, allCards(d, own)]];
+}
+
+// A meta list's line for a card: copies, name (opens the card), set and number, then one cell of its own.
+function cardLine(c, n, last) {
+  const line = el("div", "trade-line"), nm = el("button", "nm", plainName(c));
+  nm.type = "button"; nm.onclick = () => openCard(c);
+  line.append(el("span", "num", `${n}×`), nm, el("span", "muted", `${c.set} ${c.no}`), last);
+  return line;
+}
+
+// Every card of a list by section, as lines or as tiles (the Cards as tiles switch); what you're short of is marked.
+function allCards(d, own) {
+  const L = byId[d.legend], sections = [...(L ? [["Legend", [[L, 1]]]] : []), ...deckSections(d)];
+  const count = (rows) => rows.reduce((x, [, n]) => x + n, 0);
+  const fold = folding(el("details", "cards"), `cards-${d.id}`);
+  fold.append(el("summary", "", `All cards (${sections.reduce((x, [, rows]) => x + count(rows), 0)})`));
+  // Built on first open: sixty-odd lists of fifty-odd cards would be thousands of nodes nobody looks at.
+  const fill = () => {
+    if (!fold.open || fold.children.length > 1) return;
+    const short = new Map(own.wants), box = el("div", meta.view.tiles ? "grid" : "rows");
+    for (const [label, rows] of sections) {
+      const h = el("h3"); h.append(el("span", "", label), el("span", "num", count(rows)));
+      box.append(h);
+      for (const [c, n] of rows) {
+        // A name can be on two rows (the Chosen Champion and more copies in Units): each row takes its share of
+        // what's missing, so the rows add up to the shortfall instead of both showing all of it.
+        const k = nameKey(c.name), left = short.get(k) || 0, need = Math.min(n, left);
+        short.set(k, left - need);
+        const needEl = el("span", "need", need ? `need ${need}` : "");
+        if (meta.view.tiles) {
+          const t = makeTile(c, `${n} ${plainName(c)}${need ? `, need ${need}` : ""}, details`);
+          t.add.remove(); t.qty.hidden = false; t.qty.textContent = n;
+          t.tile.classList.toggle("missing", !ownedByName(k));  // dim = you own none, as in the deck editor's card pool
+          if (need) t.qty.after(needEl);
+          box.append(t.tile);
+        } else box.append(cardLine(c, n, needEl));
+      }
+    }
+    fold.append(box);
+  };
+  fold.addEventListener("toggle", fill);
+  fill();
+  return fold;
 }
 
 $("#meta-tools").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.sort) meta.view.sort = b.dataset.sort; else meta.view.runes = !meta.view.runes;
+  if (b.dataset.sort) meta.view.sort = b.dataset.sort;
+  else if (b.id === "as-tiles") meta.view.tiles = !meta.view.tiles;
+  else if (b.id === "ignore-runes") meta.view.runes = !meta.view.runes;
   local.set("rb-meta-view", meta.view);
   renderMeta();
 });
+$("#meta-list").addEventListener("click", (e) => { const b = e.target.closest(".art"); if (b) openCard(byId[b.dataset.id]); });
 
 /* ---------- Stats ---------- */
 
