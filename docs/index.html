@@ -413,6 +413,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
       <button type="button" class="chip" id="friend-spares" hidden>Only spares</button>
     </div>
     <div class="toolbar"><input type="search" id="friend-q" placeholder="Search by name or number" aria-label="Search these cards"></div>
+    <div class="sets" id="friend-sets" role="group" aria-label="Sets"><div class="chips"></div><div class="chips" role="group" aria-label="Other sets" hidden></div></div>
     <p class="count" id="friend-count"></p>
     <div class="grid" id="friend-grid"></div>
   </section>
@@ -1372,7 +1373,7 @@ function renderStats() {
 
 // Online only: unlike counts and decks, these aren't queued on the device.
 const social = { loaded: false, error: null, me: null, friends: [], names: {}, trades: [], pendingAdd: "", nameDraft: null };
-const friend = { id: null, cards: {}, loaded: false, error: null, mode: "theirs", onlyNew: true, onlySpares: false, q: "", key: "", tiles: new Map() };
+const friend = { id: null, cards: {}, loaded: false, error: null, mode: "theirs", onlyNew: true, onlySpares: false, q: "", set: "all", key: "", tiles: new Map() };
 const offer = { to: null, get: new Map(), give: new Map(), note: "" };
 const nameOf = (id) => social.names[id] || "A former friend";
 const sumOf = (m) => [...m.values()].reduce((s, n) => s + n, 0);
@@ -1547,7 +1548,7 @@ async function answerTrade(t, answer) {
 
 async function openFriend(id) {
   if (friend.id !== id) {
-    Object.assign(friend, { id, cards: {}, loaded: false, error: null, key: "", q: "" });
+    Object.assign(friend, { id, cards: {}, loaded: false, error: null, key: "", q: "", set: "all" });
     Object.assign(offer, { to: id, note: "" }); offer.get.clear(); offer.give.clear();
     $("#friend-q").value = "";
   }
@@ -1580,15 +1581,18 @@ function renderFriend() {
   $("#friend-only").setAttribute("aria-pressed", friend.onlyNew);
   $("#friend-spares").hidden = friend.mode !== "mine";
   $("#friend-spares").setAttribute("aria-pressed", friend.onlySpares);
+  // The set chips count their cards in both modes: this page is their collection.
+  $("#friend-sets").hidden = !ready;
+  if (ready) { markSets($("#friend-sets"), friend.set); countSets($("#friend-sets"), (c) => theirs(c) > 0); }
 
   // The grid is rebuilt only when what it lists changes; taps just repaint counts.
-  const key = [id, ready, friend.mode, friend.onlyNew, friend.onlySpares, friend.q, f.sort].join("|");
+  const key = [id, ready, friend.mode, friend.onlyNew, friend.onlySpares, friend.q, friend.set, f.sort].join("|");
   if (key !== friend.key) {
     friend.key = key; friend.tiles.clear();
     const list = !ready ? [] : sorted(cards.filter((c) => (friend.mode === "theirs"
       ? theirs(c) > 0 && (!friend.onlyNew || qty(c) === 0)
       : qty(c) > 0 && (!friend.onlyNew || theirs(c) === 0) && (!friend.onlySpares || spare(c) > 0))
-      && (!friend.q || hasWords(`${c.name} ${c.set} ${c.no} ${c.set}${c.no}`.toLowerCase(), friend.q))));
+      && inSet(c, friend.set) && (!friend.q || hasWords(`${c.name} ${c.set} ${c.no} ${c.set}${c.no}`.toLowerCase(), friend.q))));
     const frag = document.createDocumentFragment();
     for (const c of list) {
       const t = makeTile(c);
@@ -1597,7 +1601,7 @@ function renderFriend() {
       frag.append(t.tile);
     }
     $("#friend-grid").replaceChildren(frag);
-    $("#friend-count").textContent = ready ? `${fmt(list.length)} cards shown` : "";
+    $("#friend-count").textContent = ready ? `${many(list.length, "card")} shown` : "";
   }
   for (const [cid, t] of friend.tiles) {
     const c = byId[cid], have = friend.mode === "theirs" ? theirs(c) : qty(c);
@@ -1670,6 +1674,7 @@ function buildFriends() {
     renderFriend();
   });
   $("#friend-q").addEventListener("input", (e) => { friend.q = e.target.value.trim().toLowerCase(); renderFriend(); });
+  setChips($("#friend-sets"), (set) => { friend.set = set; renderFriend(); });
   $("#friend-grid").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const c = byId[b.dataset.id];

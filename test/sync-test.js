@@ -412,6 +412,20 @@ function legalDeck() {
       const sentTrade = __trades.find((t) => t.from_user === "u1");
       ok("sending an offer saves both sides and clears the tray", !!sentTrade && sentTrade.get["ogn-002-298"] === 2 && sentTrade.give[c.id] === 1
         && sentTrade.note === "deal?" && sentTrade.to_user === "u2" && $("#tradebar").hidden && !$("#offer").open);
+      // A friend's collection by set: the chips count their cards, and picking one lists only that set.
+      const elsewhere = cards.find((x) => x.set !== "OGN" && sets.find((s) => s.id === x.set)?.main && !qty(x));
+      __db.push({ user_id: "u2", card_id: elsewhere.id, n: 1 });
+      location.hash = "friends"; await sleep(50); location.hash = "friend-u2"; await sleep(500);
+      document.querySelector('#friend-modes [data-mode="theirs"]').click(); await sleep(50);
+      const fchip = (s) => document.querySelector(`#friend-sets [data-set="${s}"]`), small = (s) => fchip(s).querySelector("small").textContent;
+      const ofSet = (s) => fmt(cards.filter((x) => inSet(x, s)).length), listed = () => [...$("#friend-grid").querySelectorAll(".art")].map((a) => a.dataset.id);
+      ok("a friend's set chips count the cards they own in each set", !$("#friend-sets").hidden && small("all") === `3 / ${ofSet("all")}`
+        && small("OGN") === `2 / ${ofSet("OGN")}` && small(elsewhere.set) === `1 / ${ofSet(elsewhere.set)}` && listed().length === 3);
+      fchip(elsewhere.set).click(); await sleep(50);
+      ok("picking a set lists only their cards from it", listed().join() === elsewhere.id
+        && fchip(elsewhere.set).getAttribute("aria-pressed") === "true" && fchip("all").getAttribute("aria-pressed") === "false");
+      fchip("all").click(); await sleep(50);
+      ok("All sets lists their cards from every set again", listed().length === 3);
       __trades.push({ id: "t-in", from_user: "u2", to_user: "u1", give: { "ogn-003-298": 1 }, get: {}, note: null, status: "open", created_at: new Date().toISOString() });
       location.hash = "friends"; await sleep(100); await serial(loadSocial); await sleep(100);
       ok("an offer for you shows a count on the Friends tab", document.querySelector("[data-tab=friends] .badge").textContent === "1");
