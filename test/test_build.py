@@ -64,3 +64,27 @@ kinds = {s["set_id"]: build.is_main(s) for s in [{"set_id": "VEN", "name": "Vend
          {"set_id": "OGS", "name": "Origins: Proving Grounds"}, {"set_id": "PR", "name": "Riftbound Promotional Cards"}]}
 assert kinds == {"VEN": True, "OGS": False, "PR": False}, kinds
 print("PASS only booster expansions are main sets, not promos or the Proving Grounds starter box")
+
+# Printings without a picture borrow one only from a printing that looks the same.
+def rec(rid, name, kind="Unit", label="", key=None):
+    m = {"clean_name": name, "alternate_art": False, "overnumbered": False, "signature": False, **({"label": label} if label else {})}
+    return {"riftbound_id": rid, "key": key or rid, "name": name, "set": {"set_id": rid.split("-")[0].upper()}, "metadata": m,
+            "classification": {"type": kind}}
+raw = [rec("ogn-007-298", "Fury Rune", "Rune"), rec("rad-008-167", "War Scout"), rec("rad-120-167", "Jarvan IV, Exemplar of Demacia"),
+       rec("rad-139-167", "Ekko, Boy Who Shattered Time"), rec("rad-168-167", "Ekko, Boy Who Shattered Time"),
+       rec("rad-176-167", "Jarvan IV, Exemplar of Demacia"), rec("rad-050-167", "Orianna, Lady of Clockwork"),
+       # the rest have no picture
+       rec("sfd-r01", "Fury Rune", "Rune"), rec("sfd-r01a", "Fury Rune", "Rune"), rec("rad-168*-167", "Ekko, Boy Who Shattered Time"),
+       rec("rad-179*-167", "Jarvan IV, Exemplar of Demacia", label="Heartsteel Signature", key="rad-179*-167|heartsteel-signature"),
+       rec("rad-171*-167", "Orianna, Lady of Clockwork"), rec("rad-171-167", "Orianna, Lady of Clockwork"),
+       rec("rad-008-167", "War Scout (Metal)", key="rad-008-167|metal"),
+       rec("opp-008-167", "War Scout", label="Prize Wall", key="opp-008-167|prize-wall"), rec("opp-014-167", "Shimmering Swimmer"),
+       rec("rad-010a-167", "War Scout")]
+images = ["fury", "scout", "jarvan", "ekko", "ekko-over", "jarvan-over", "orianna"] + [None] * 10
+got = {k: d["key"] for k, d in build.borrow_art(raw, images).items()}
+assert got == {"sfd-r01": "ogn-007-298", "rad-168*-167": "rad-168-167", "rad-179*-167|heartsteel-signature": "rad-176-167",
+               "opp-008-167|prize-wall": "rad-008-167"}, got
+assert images[7:] == ["fury", None, "ekko-over", "jarvan-over", None, None, None, "scout", None, None], images
+print("PASS a standard rune takes the same rune's picture from another set, but an alt-art rune doesn't")
+print("PASS a signature takes its unsigned twin's picture, else its set's overnumbered printing's, never the plain printing's")
+print("PASS a stamped promo still takes the printing it stamps; unlabelled promos, alt arts, overnumbered and metal printings stay without")

@@ -286,25 +286,47 @@ def variant(c):
 def borrow_art(raw, images):
     """Fill in printings without a picture from a printing that looks the same, in place; returns {key: donor}.
 
-    Only a stamped promo (Prize Wall, Top 8, Champion, Oversized...) may borrow a picture, and only from the
-    printing it stamps: same name and the same number and total ("opp-008-167|prize-wall" from "rad-008-167").
-    Alt arts, showcases and signatures look different, so those stay without a picture rather than show a
-    wrong one. The page says where a borrowed one is from.
+    - A stamped promo (Prize Wall, Top 8, Champion, Oversized...) takes the printing it stamps: same name,
+      number and total ("opp-008-167|prize-wall" from "rad-008-167").
+    - A signature is its overnumbered printing's art, signed: it takes its unsigned twin, same set, name and
+      number ("rad-168*-167" from "rad-168-167"), else the overnumbered printing of that name in its set (a
+      source can misnumber it). Never the plain printing, a different painting. The page marks it as signed.
+    - A standard rune takes the same rune from another set: every set reprints one design per rune and only
+      the set code in the corner differs. Spiritforged's and Unleashed's are only on TCGplayer, mostly unpictured.
+    Alt arts and showcases look different, so they stay without a picture rather than show a wrong one.
+    The page says where a borrowed picture is from.
     """
     name_key = lambda c: re.sub(r"\s*\((overnumbered|alternate art|signature|metal)\)\s*$", "", c["name"].lower()).replace(" - ", ", ")
+    number = lambda c: c["riftbound_id"].split("-")[1]
     printing = lambda c: (name_key(c), c["riftbound_id"].split("-", 1)[1])  # name, "number-total" without the set
     stamped = lambda c: bool(c["metadata"].get("label")) and "art" not in c["metadata"]["label"].lower()
+    signed = lambda c: variant(c) == "Signature"
+    rune = lambda c: c["classification"]["type"] == "Rune" and variant(c) == ""
     donors = {}
-    for i, c in enumerate(raw):
-        if images[i] is not None and not stamped(c):
-            donors.setdefault((c["set"]["set_id"],) + printing(c), i)
-            donors.setdefault(printing(c), i)
+    for i, c in enumerate(raw):  # first printing in set order wins each key
+        if images[i] is None or stamped(c) or signed(c):
+            continue
+        donors.setdefault((c["set"]["set_id"],) + printing(c), i)
+        donors.setdefault(printing(c), i)
+        donors.setdefault(("twin", c["set"]["set_id"], name_key(c), number(c)), i)
+        if variant(c) == "":
+            donors.setdefault(("plain", name_key(c)), i)
+        elif variant(c) == "Overnumbered":
+            donors.setdefault(("over", c["set"]["set_id"], name_key(c)), i)
     art_from = {}
     for i, c in enumerate(raw):
-        if images[i] is None and stamped(c):
+        if images[i] is not None:
+            continue
+        if signed(c):
+            d = donors.get(("twin", c["set"]["set_id"], name_key(c), number(c).replace("*", "")), donors.get(("over", c["set"]["set_id"], name_key(c))))
+        elif stamped(c):
             d = donors.get((c["set"]["set_id"],) + printing(c), donors.get(printing(c)))
-            if d is not None:
-                images[i], art_from[c["key"]] = images[d], raw[d]
+        elif rune(c):
+            d = donors.get(("plain", name_key(c)))
+        else:
+            d = None
+        if d is not None:
+            images[i], art_from[c["key"]] = images[d], raw[d]
     return art_from
 
 
