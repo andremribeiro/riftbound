@@ -370,9 +370,25 @@ function legalDeck() {
       cardTiles[1].querySelector(".art").click(); await sleep(50);
       ok("a meta deck's tile opens its card", $("#card").open && sheetCard === want[1][0]);
       $("#card").close();
+      const listW = () => $("#meta-list").getBoundingClientRect().width, wide = () => home().getBoundingClientRect().width === listW();
+      ok("a list open as tiles takes the page's width while closed ones keep their column",
+        wide() && [...$("#meta-list").children].some((t) => t.getBoundingClientRect().width < listW()));
+      // Tapped open in the second column, a list moves to a row of its own, so the page scrolls it back into view.
+      const listX = $("#meta-list").getBoundingClientRect().left, right = [...$("#meta-list").children].find((t) => t.getBoundingClientRect().left > listX + 1);
+      const rightSum = right.querySelector(":scope > details.cards > summary");
+      scrollTo(0, 0); rightSum.click(); await sleep(100);
+      ok("tapping All cards as tiles on a list in the second column opens it full width at the top of the screen",
+        right.getBoundingClientRect().width === listW() && Math.abs(rightSum.getBoundingClientRect().top) < 2);
+      rightSum.click(); await sleep(50);
+      // A legend's other list, open as tiles inside its fold, widens the tile too.
+      const host = [...$("#meta-list").children].find((t) => t !== home() && t.querySelector(":scope > details.more"));
+      const more = host.querySelector(":scope > details.more"), altCards = more.querySelector(".meta-alt > details.cards"), narrow = host.getBoundingClientRect().width < listW();
+      more.open = true; altCards.open = true; await sleep(50);
+      ok("a legend's other list open as tiles also takes the page's width", narrow && host.getBoundingClientRect().width === listW());
+      altCards.open = false; more.open = false; await sleep(50);
       $("#as-tiles").click(); await sleep(50);
-      ok("switching tiles off shows lines again and hides Per row", $("#as-tiles").getAttribute("aria-pressed") === "false" && !all().querySelector(".tile")
-        && $("#meta-tools .per-row").hidden
+      ok("switching tiles off shows lines again, in the list's own column, and hides Per row", $("#as-tiles").getAttribute("aria-pressed") === "false" && !all().querySelector(".tile")
+        && !wide() && $("#meta-tools .per-row").hidden
         && all().querySelectorAll(".trade-line").length === want.length);
       for (const x of owning) { x.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); }
       await sleep(50);

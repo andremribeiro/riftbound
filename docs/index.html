@@ -230,7 +230,7 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .deck details { grid-column: 1 / -1; font-size: 14px; }
 .deck summary { cursor: pointer; color: var(--ink-2); padding-block: 2px 6px; }
 .meta-alt { border-top: 1px solid var(--line); padding-block: 10px 2px; }
-/* A meta list's cards: one set of columns for all rows, so set numbers line up; tiles small enough for three across a deck tile. */
+/* A meta list's cards: one set of columns for all rows, so set numbers line up. */
 .deck .rows { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
 .deck .rows > * { grid-column: 1 / -1; }
 .deck .rows .trade-line { grid-template-columns: subgrid; }
@@ -239,8 +239,9 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
   position: absolute; right: 6px; bottom: 6px; padding: 0 8px; border-radius: 999px; line-height: 22px;
   background: var(--surface); font-weight: 650; box-shadow: 0 2px 8px rgb(0 0 0 / .25); pointer-events: none;
 }
-.deck .grid { grid-template-columns: var(--grid-cols, repeat(auto-fill, minmax(88px, 1fr))); gap: 12px 8px; }
-.deck .grid > h3 { grid-column: 1 / -1; }
+.deck .cards .grid > h3 { grid-column: 1 / -1; justify-content: start; gap: 6px; }  /* the count by its label, not across a full-width row */
+/* A list open as tiles takes the page's width instead of its column; the row it leaves keeps a gap. */
+#meta-list > .deck:has(> details.cards[open] > .grid, > details.more[open] details.cards[open] > .grid) { grid-column: 1 / -1; }
 
 .deck-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-block: 8px 16px; }
 .deck-name { flex: 1 1 220px; font-size: 20px; font-weight: 600; border-radius: 12px; }
@@ -1333,7 +1334,8 @@ function allCards(d, own) {
   const L = byId[d.legend], sections = [...(L ? [["Legend", [[L, 1]]]] : []), ...deckSections(d)];
   const count = (rows) => rows.reduce((x, [, n]) => x + n, 0);
   const fold = folding(el("details", "cards"), `cards-${d.id}`);
-  fold.append(el("summary", "", `All cards (${sections.reduce((x, [, rows]) => x + count(rows), 0)})`));
+  const sum = el("summary", "", `All cards (${sections.reduce((x, [, rows]) => x + count(rows), 0)})`);
+  fold.append(sum);
   // Built on first open: sixty-odd lists of fifty-odd cards would be thousands of nodes nobody looks at.
   const fill = () => {
     if (!fold.open || fold.children.length > 1) return;
@@ -1358,7 +1360,15 @@ function allCards(d, own) {
     }
     fold.append(box);
   };
-  fold.addEventListener("toggle", fill);
+  // Opened as tiles, the list moves to a row of its own, often below the screen: bring it back into view. Only on a
+  // tap, since redraws reopen folds too.
+  let tapped = false;
+  sum.addEventListener("click", () => { tapped = meta.view.tiles; });
+  fold.addEventListener("toggle", () => {
+    fill();
+    if (fold.open && tapped) sum.scrollIntoView({ block: "start" });
+    tapped = false;
+  });
   fill();
   return fold;
 }
