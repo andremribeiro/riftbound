@@ -1074,6 +1074,18 @@ function filterPool() {
   for (const b of $("#pool-types").children) b.setAttribute("aria-pressed", b.dataset.type === ui.poolType);
 }
 
+// [label, [card, copies][]] for a deck's cards other than its legend: the Chosen Champion, then each type, cheapest first.
+function deckSections(d) {
+  const sections = [];
+  if (byId[d.champion]) sections.push(["Chosen Champion", [[byId[d.champion], 1]]]);
+  const entries = Object.entries(d.cards || {}).map(([id, n]) => [byId[id], n]).filter(([c, n]) => c && n > 0);
+  for (const [type, label] of DECK_SECTIONS) {
+    const rows = entries.filter(([c]) => c.type === type).sort(([a], [b]) => (a.cost ?? 99) - (b.cost ?? 99) || a.name.localeCompare(b.name));
+    if (rows.length) sections.push([label, rows]);
+  }
+  return sections;
+}
+
 function renderDeckList(d, L) {
   const chk = checkDeck(d), own = deckNeeds(d);
   const legend = el("div", "legend-row");
@@ -1100,14 +1112,7 @@ function renderDeckList(d, L) {
   for (const t of chk.issues) checks.append(el("li", "bad", t));
   for (const t of chk.warnings) checks.append(el("li", "warn", t));
 
-  const sections = [];
-  if (byId[d.champion]) sections.push(["Chosen Champion", [[byId[d.champion], 1]]]);
-  const entries = Object.entries(d.cards || {}).map(([id, n]) => [byId[id], n]).filter(([c, n]) => c && n > 0);
-  for (const [type, label] of DECK_SECTIONS) {
-    const rows = entries.filter(([c]) => c.type === type).sort(([a], [b]) => (a.cost ?? 99) - (b.cost ?? 99) || a.name.localeCompare(b.name));
-    if (rows.length) sections.push([label, rows]);
-  }
-  const lists = sections.map(([label, rows]) => {
+  const lists = deckSections(d).map(([label, rows]) => {
     const s = el("div", "section");
     const h = el("h3"); h.append(el("span", "", label), el("span", "num", rows.reduce((x, [, n]) => x + n, 0)));
     const ul = el("ul", "lines");
