@@ -257,6 +257,47 @@ def is_main(s):
     return "Promotional" not in s["name"] and s["set_id"] not in STARTERS
 
 
+def variant(c):
+    # The id is more reliable than the metadata flags, which are unset on
+    # newer sets: "unl-229*-219" signature, "ven-042a-166" alt art,
+    # "ven-189-166" overnumbered (number above the set size).
+    # Runes and specials have no total ("sfd-r06a"); their letter suffix still marks the alt art.
+    m, parts = c["metadata"], c["riftbound_id"].split("-")
+    no, total = parts[1], parts[2] if len(parts) == 3 else ""
+    if "*" in no or m["signature"]:
+        return "Signature"
+    if no[-1:].isalpha() or m["alternate_art"]:
+        return "Alt art"
+    if (no.isdigit() and total.isdigit() and int(no) > int(total)) or m["overnumbered"]:
+        return "Overnumbered"
+    return "Metal" if c["key"].endswith("|metal") else m.get("label", "")
+
+
+def borrow_art(raw, images):
+    """Fill in printings without a picture from a printing that looks the same, in place; returns {key: donor}.
+
+    Only a stamped promo (Prize Wall, Top 8, Champion, Oversized...) may borrow a picture, and only from the
+    printing it stamps: same name and the same number and total ("opp-008-167|prize-wall" from "rad-008-167").
+    Alt arts, showcases and signatures look different, so those stay without a picture rather than show a
+    wrong one. The page says where a borrowed one is from.
+    """
+    name_key = lambda c: re.sub(r"\s*\((overnumbered|alternate art|signature|metal)\)\s*$", "", c["name"].lower()).replace(" - ", ", ")
+    printing = lambda c: (name_key(c), c["riftbound_id"].split("-", 1)[1])  # name, "number-total" without the set
+    stamped = lambda c: bool(c["metadata"].get("label")) and "art" not in c["metadata"]["label"].lower()
+    donors = {}
+    for i, c in enumerate(raw):
+        if images[i] is not None and not stamped(c):
+            donors.setdefault((c["set"]["set_id"],) + printing(c), i)
+            donors.setdefault(printing(c), i)
+    art_from = {}
+    for i, c in enumerate(raw):
+        if images[i] is None and stamped(c):
+            d = donors.get((c["set"]["set_id"],) + printing(c), donors.get(printing(c)))
+            if d is not None:
+                images[i], art_from[c["key"]] = images[d], raw[d]
+    return art_from
+
+
 def main(out):
     sets = get_json(f"{API}/sets")["items"]
     for s in sets:
@@ -306,25 +347,7 @@ def main(out):
         except Exception as e:  # TCGplayer has no picture yet for some new or promo printings (403)
             images.append(None)
             print(f"WARN no art for {c['key']}: {e}", file=sys.stderr)
-    # Only a stamped promo (Prize Wall, Top 8, Champion, Oversized...) may borrow
-    # a picture, and only from the printing it stamps: same name and the same
-    # number and total ("opp-008-167|prize-wall" from "rad-008-167"). Alt arts,
-    # showcases and signatures look different, so those stay without a picture
-    # rather than show a wrong one. The page says where a borrowed one is from.
-    name_key = lambda c: re.sub(r"\s*\((overnumbered|alternate art|signature|metal)\)\s*$", "", c["name"].lower()).replace(" - ", ", ")
-    printing = lambda c: (name_key(c), c["riftbound_id"].split("-", 1)[1])  # name, "number-total" without the set
-    stamped = lambda c: bool(c["metadata"].get("label")) and "art" not in c["metadata"]["label"].lower()
-    donors = {}
-    for i, c in enumerate(raw):
-        if images[i] is not None and not stamped(c):
-            donors.setdefault((c["set"]["set_id"],) + printing(c), i)
-            donors.setdefault(printing(c), i)
-    art_from = {}
-    for i, c in enumerate(raw):
-        if images[i] is None and stamped(c):
-            d = donors.get((c["set"]["set_id"],) + printing(c), donors.get(printing(c)))
-            if d is not None:
-                images[i], art_from[c["key"]] = images[d], raw[d]
+    art_from = borrow_art(raw, images)
     missing = [c["key"] for c, im in zip(raw, images) if im is None]
 
     (out / "sheets").mkdir(parents=True, exist_ok=True)
@@ -336,21 +359,6 @@ def main(out):
             if im is not None:
                 sheet.paste(im, ((p % COLS) * TILE_W, (p // COLS) * TILE_H))
         sheet.save(out / "sheets" / f"{first // PER_SHEET}.webp", quality=72, method=6)
-
-    def variant(c):
-        # The id is more reliable than the metadata flags, which are unset on
-        # newer sets: "unl-229*-219" signature, "ven-042a-166" alt art,
-        # "ven-189-166" overnumbered (number above the set size).
-        # Runes and specials have no total ("sfd-r06a"); their letter suffix still marks the alt art.
-        m, parts = c["metadata"], c["riftbound_id"].split("-")
-        no, total = parts[1], parts[2] if len(parts) == 3 else ""
-        if "*" in no or m["signature"]:
-            return "Signature"
-        if no[-1:].isalpha() or m["alternate_art"]:
-            return "Alt art"
-        if (no.isdigit() and total.isdigit() and int(no) > int(total)) or m["overnumbered"]:
-            return "Overnumbered"
-        return "Metal" if c["key"].endswith("|metal") else m.get("label", "")
 
     cards = [
         {
