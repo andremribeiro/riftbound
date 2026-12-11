@@ -19,11 +19,8 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
       # prices.py only writes prices.json once both downloads succeed, so on a
@@ -44,5 +41,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: docs
+  # A job of its own, as deploy-pages asks. It looks the run's artifacts up once:
+  # straight after the upload, in the same job, it often found none yet (9 of 39
+  # runs). And rerunning that job uploaded a second one, which it refuses too.
+  # Here "Re-run failed jobs" retries only the deploy, with the one upload.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
