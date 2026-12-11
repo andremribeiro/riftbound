@@ -121,7 +121,7 @@ a.chip { text-decoration: none; }
 }
 .toolbar input { flex: 1; }
 .sets { padding-block: 4px 14px; }
-#other-sets { margin-top: 8px; }
+.sets > .chips + .chips { margin-top: 8px; }
 .sets .chip { flex-direction: column; align-items: stretch; gap: 4px; border-radius: 14px; padding: 8px 14px; text-align: left; }
 .progress { height: 3px; border-radius: 2px; background: var(--soft); overflow: hidden; }
 .chip[aria-pressed="true"] .progress { background: rgb(127 127 127 / .35); }
@@ -657,20 +657,7 @@ function buildCollection() {
     else openCard(c);
   });
 
-  const setChip = (id, label) => {
-    const b = el("button", "chip");
-    b.type = "button"; b.dataset.set = id; b.setAttribute("aria-pressed", id === f.set);
-    const bar = el("span", "progress"); bar.append(el("i"));
-    b.append(el("span", "", label), el("small"), bar);
-    return b;
-  };
-  $("#main-sets").replaceChildren(setChip("all", "All sets"), ...sets.filter((s) => s.main).map((s) => setChip(s.id, shortSet(s))), setChip("other", "Other sets"));
-  $("#other-sets").replaceChildren(...sets.filter((s) => !s.main).map((s) => setChip(s.id, shortSet(s))));
-  $("#sets").addEventListener("click", (e) => {
-    const b = e.target.closest(".chip"); if (!b) return;
-    f.set = b.dataset.set;
-    applyFilters();
-  });
+  setChips($("#sets"), (set) => { f.set = set; applyFilters(); });
   $("#q").addEventListener("input", (e) => { f.q = e.target.value.trim().toLowerCase(); applyFilters(); });
 
   const groups = [
@@ -715,8 +702,41 @@ function buildCollection() {
   $("#clear-filters").addEventListener("click", () => { Object.assign(f, { show: "all", rarity: "", domain: "", type: "", variant: "" }); applyFilters(); });
 }
 
+const inSet = (c, set) => set === "all" || (set === "other" ? c.other : c.set === set);
+
+// Set chips in a box of two strips: All, the main sets and Other sets; then the other sets, shown while one is picked.
+function setChips(box, pick) {
+  const chip = (id, label) => {
+    const b = el("button", "chip");
+    b.type = "button"; b.dataset.set = id;
+    const bar = el("span", "progress"); bar.append(el("i"));
+    b.append(el("span", "", label), el("small"), bar);
+    return b;
+  };
+  const [main, other] = box.children;
+  main.replaceChildren(chip("all", "All sets"), ...sets.filter((s) => s.main).map((s) => chip(s.id, shortSet(s))), chip("other", "Other sets"));
+  other.replaceChildren(...sets.filter((s) => !s.main).map((s) => chip(s.id, shortSet(s))));
+  box.addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b) pick(b.dataset.set); });
+}
+
+// Other sets stays marked, with its strip open, while one of its sets is picked.
+function markSets(box, set) {
+  const inOther = set === "other" || sets.some((s) => s.id === set && !s.main);
+  for (const b of box.querySelectorAll(".chip")) b.setAttribute("aria-pressed", b.dataset.set === set || (b.dataset.set === "other" && inOther));
+  box.children[1].hidden = !inOther;
+}
+
+// Each chip's count and bar: how many of the set's cards `has` is true for.
+function countSets(box, has) {
+  for (const b of box.querySelectorAll(".chip")) {
+    const pool = cards.filter((c) => inSet(c, b.dataset.set)), n = pool.filter(has).length;
+    b.querySelector("small").textContent = `${fmt(n)} / ${fmt(pool.length)}`;
+    b.querySelector(".progress i").style.width = `${(n / pool.length) * 100}%`;
+  }
+}
+
 function matches(c) {
-  if (f.set === "other" ? !c.other : f.set !== "all" && c.set !== f.set) return false;
+  if (!inSet(c, f.set)) return false;
   const own = qty(c) > 0;
   if ((f.show === "owned" && !own) || (f.show === "missing" && own) || (f.show === "spares" && !spare(c))
     || (f.show === "unpriced" && (!own || prices[c.id] != null))) return false;
@@ -732,10 +752,7 @@ function matches(c) {
 function applyFilters() {
   for (const c of cards) c.t.tile.hidden = !matches(c);
   for (const b of $("#filter-groups").querySelectorAll(".chip")) b.setAttribute("aria-pressed", f[b.dataset.key] === b.dataset.value);
-  // Other sets stays marked, with its strip open, while one of its sets is picked.
-  const inOther = f.set === "other" || sets.some((s) => s.id === f.set && !s.main);
-  for (const b of $("#sets").querySelectorAll(".chip")) b.setAttribute("aria-pressed", b.dataset.set === f.set || (b.dataset.set === "other" && inOther));
-  $("#other-sets").hidden = !inOther;
+  markSets($("#sets"), f.set);
   const active = ["rarity", "domain", "type", "variant"].filter((k) => f[k]).length + (f.show !== "all");
   $("#filter-count").hidden = !active;
   $("#filter-count").textContent = active;
@@ -798,12 +815,7 @@ function renderCollection() {
   $("#worth-label").textContent = `Collection value at Cardmarket trend prices, ${pricesDate}`
     + (unpriced ? `. ${fmt(unpriced)} owned ${unpriced === 1 ? "card has" : "cards have"} no price.` : "");
   $("#show-unpriced").hidden = !unpriced;
-  for (const b of $("#sets").querySelectorAll(".chip")) {
-    const k = b.dataset.set, pool = k === "all" ? cards : cards.filter((c) => (k === "other" ? c.other : c.set === k));
-    const have = pool.filter((c) => qty(c) > 0).length;
-    b.querySelector("small").textContent = `${fmt(have)} / ${fmt(pool.length)}`;
-    b.querySelector(".progress i").style.width = `${(have / pool.length) * 100}%`;
-  }
+  countSets($("#sets"), (c) => qty(c) > 0);
   renderCount();
 }
 
