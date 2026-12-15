@@ -132,6 +132,7 @@ select.chip { font-family: inherit; color: inherit; }
 .count-row { margin-bottom: 4px; }
 .count-row .count { margin: 0 auto 0 0; }
 .active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 12px; }
+.active-filters .chip { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .active-filters .x { font-size: 17px; line-height: 1; opacity: .75; }
 .active-filters .link { font-size: 14px; padding: 6px 4px; }
 .wants { width: 100%; min-height: 160px; font: 14px/1.5 var(--font); }
@@ -923,14 +924,16 @@ function applyFilters() {
   // Each filter that's on as a chip under the count, so it's plain why cards are missing; its × turns just that one off.
   const chips = on.map((k) => {
     const label = filterLabels[k][f[k]] ?? f[k], b = el("button", "chip", label);
-    b.type = "button"; b.dataset.key = k; b.setAttribute("aria-pressed", "true"); b.setAttribute("aria-label", `Remove the filter ${label}`);
+    b.type = "button"; b.dataset.key = k; b.setAttribute("aria-label", `Remove the filter ${label}`);
     if (k === "domain") { const d = el("span", "dot"); d.style.background = `var(--d-${f[k].toLowerCase()})`; b.prepend(d); }
     b.append(el("span", "x", "×"));
     return b;
   });
   if (on.length > 1) { const all = el("button", "link", "Clear all"); all.type = "button"; all.dataset.clear = ""; chips.push(all); }
+  const had = [...$("#active-filters").children].indexOf(document.activeElement);  // the chip just removed had the focus
   $("#active-filters").replaceChildren(...chips);
   $("#active-filters").hidden = !on.length;
+  if (had >= 0) (chips[Math.min(had, chips.length - 1)] ?? $("#open-filters")).focus();
   renderCount();
 }
 
