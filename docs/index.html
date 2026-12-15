@@ -2231,11 +2231,12 @@ function connect() {
     $("#password").value = "";
   });
   $("#signout").addEventListener("click", async () => {
+    hideToast();
     await serial(flush);
     if (pending.size || pendingDecks.size) { status("Some changes aren't saved yet. Sign out once you have a connection.", true); return; }
     const { error } = await sb.auth.signOut();
     if (error) { status(`Couldn't sign out: ${error.message}`, true); return; }
-    saved = {}; savedDecks = {}; owner = null; keep(); renderAll();
+    saved = {}; savedDecks = {}; owner = null; pending.clear(); pendingDecks.clear(); keep();  // a tap made while signing out isn't the next account's renderAll();
   });
   $("#discard").addEventListener("click", () => {
     const n = pending.size + pendingDecks.size;
