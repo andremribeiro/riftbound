@@ -149,7 +149,9 @@ select.chip { font-family: inherit; color: inherit; }
 }
 .toast span { flex: 1; min-width: 0; }
 .toast .btn { background: #fff; color: #1d2027; border-color: #fff; min-height: 40px; }
-@media (max-width: 720px) { .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
+/* On a phone it keeps clear of the + column at the right, so a quick tap on a row's + can't land on Undo. */
+@media (max-width: 720px) { .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); left: 16px; translate: none; width: calc(100% - 88px); } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* --grid-cols is the Per row setting; unset, each grid fits as many cards as its width allows. */
 .grid { display: grid; grid-template-columns: var(--grid-cols, repeat(auto-fill, minmax(156px, 1fr))); gap: 22px 16px; }
@@ -542,7 +544,8 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
   </section>
 </main>
 
-<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button type="button" class="btn" id="toast-undo">Undo</button></div>
+<div class="toast" id="toast" hidden><span id="toast-text"></span><button type="button" class="btn" id="toast-undo">Undo</button></div>
+<p class="sr-only" id="toast-live" role="status"></p>  <!-- always rendered: a live region that appears with its text isn't read out -->
 
 <nav class="tabbar" aria-label="Sections">
   <a href="#collection" data-tab="collection">Collection</a>
@@ -1006,29 +1009,34 @@ function changeOwned(c, delta) {
 
 // Copies added from the grid or a pack, in one save, then a message with Undo: a mis-tap costs one tap.
 function addCopies(adds, text) {
-  const before = adds.map(([c]) => [c.id, qty(c)]);
+  const was = adds.map(([c]) => [c.id, qty(c)]);
   for (const [c, k] of adds) pending.set(c.id, Math.min(MAX_COPIES, qty(c) + k));
   if (keep()) status("Saving…");
   schedule();
   renderAll();
-  toast(text, before);
+  toast(text, was.map(([id, n]) => [id, n, qty(byId[id])]));
 }
 
 let undo = null, toastTimer;
-function toast(text, before) {
-  undo = before ? { uid: user?.id, before } : null;
-  $("#toast-text").textContent = text;
-  $("#toast-undo").hidden = !before;
+function toast(text, changes) {  // changes: [card id, count before, count after]
+  undo = { uid: user?.id, changes };
+  $("#toast-text").textContent = $("#toast-live").textContent = text;
   $("#toast").hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, 6000);
+  armToast();
 }
+const armToast = () => { clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 6000); };
 function hideToast() { clearTimeout(toastTimer); $("#toast").hidden = true; undo = null; }
+// Held while the pointer or the keyboard focus is on it, so there's time to reach Undo.
+$("#toast").addEventListener("pointerenter", () => clearTimeout(toastTimer));
+$("#toast").addEventListener("focusin", () => clearTimeout(toastTimer));
+$("#toast").addEventListener("pointerleave", armToast);
+$("#toast").addEventListener("focusout", armToast);
 $("#toast-undo").addEventListener("click", () => {
   const u = undo;
   hideToast();
   if (!u || u.uid !== user?.id || !editable()) return;  // signed out or switched account since
-  for (const [id, n] of u.before) pending.set(id, n);  // writes are absolute: the old counts simply go out again
+  // Writes are absolute, so the old counts simply go out again; a card changed since (the stepper, a trade, another device) is left as it is.
+  for (const [id, n, after] of u.changes) if (qty(byId[id]) === after) pending.set(id, n);
   if (keep()) status("Saving…");
   schedule();
   renderAll();
@@ -2219,6 +2227,7 @@ function connect() {
     const n = pending.size + pendingDecks.size;
     if (!confirm(`Discard ${n} unsaved change${n > 1 ? "s" : ""}? This can't be undone.`)) return;
     pending.clear(); pendingDecks.clear(); keep();
+    hideToast();  // its Undo would queue a discarded change again
     $("#discard").hidden = true;
     serial(load);
   });

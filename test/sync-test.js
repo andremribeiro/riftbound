@@ -28,7 +28,7 @@ function legalDeck() {
     const c = byId["ogn-001-298"], add = c.t.add;
     const server = () => __db.find((r) => r.card_id === c.id && r.user_id === "u1")?.n;
     const queued = () => JSON.parse(localStorage.getItem("rb-pending") || "{}");
-    const removeOne = () => { c.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); };
+    const removeOne = (x = c) => { x.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); };
 
     if (location.search.includes("nodecks")) {
       $("#email").value = "me@example.com"; $("#password").value = "pw"; $("#login").requestSubmit();
@@ -482,15 +482,26 @@ function legalDeck() {
       sk.t.add.click(); await sleep(50);
       ok("a tap says what changed, with Undo", !$("#toast").hidden && !$("#toast-undo").hidden
         && $("#toast-text").textContent === `Added ${plainName(sk)}. You have ${skBefore + 1}.`);
+      ok("the message is read out from a live region that's always there", $("#toast-live").textContent === $("#toast-text").textContent
+        && !$("#toast-live").closest("[hidden]") && !$("#toast").hasAttribute("role"));
+      await sleep(1000);
+      const savedTap = rowOf(sk);
       $("#toast-undo").click(); await sleep(1000);
-      ok("Undo puts the count back and saves it", qty(sk) === skBefore && rowOf(sk) === skBefore && $("#toast").hidden);
+      ok("Undo puts the count back and saves it", savedTap === skBefore + 1 && qty(sk) === skBefore && rowOf(sk) === skBefore && $("#toast").hidden);
+      sk.t.add.click(); sk.t.tile.querySelector(".art").click(); $("#card-body .stepper button:last-of-type").click(); $("#card").close();
+      $("#toast-undo").click(); await sleep(50);
+      ok("Undo leaves a card alone once it has changed again", qty(sk) === skBefore + 2);
+      removeOne(sk); removeOne(sk); await sleep(50);
 
       const activeChips = () => [...document.querySelectorAll("#active-filters .chip")].map((b) => b.textContent.replace("×", "").trim());
       ok("with no filters on, there are no filter chips", $("#active-filters").hidden && !activeChips().length);
       chip("show", "owned"); chip("domain", "Fury");
       ok("each active filter shows as a chip, with Clear all", !$("#active-filters").hidden && activeChips().join() === "Owned,Fury"
         && !!document.querySelector("#active-filters [data-clear]"));
+      ok("a filter chip is a button that removes, not a toggle", !document.querySelector("#active-filters [aria-pressed]"));
+      document.querySelector('#active-filters .chip[data-key="domain"]').focus();
       document.querySelector('#active-filters .chip[data-key="domain"]').click();
+      ok("after removing a filter, the focus stays on the filter chips", $("#active-filters").contains(document.activeElement));
       ok("a chip's × removes just that filter", f.domain === "" && f.show === "owned" && activeChips().join() === "Owned"
         && !document.querySelector("#active-filters [data-clear]") && shownNow().every((x) => qty(x) > 0));
       chip("variant", "Alt art"); document.querySelector("#active-filters [data-clear]").click();
@@ -504,13 +515,16 @@ function legalDeck() {
         return cardOf(e)?.set === s.id && h.textContent.includes(shortSet(s))
           && h.textContent.includes(`${fmt(pool.filter((x) => qty(x) > 0).length)} of ${fmt(pool.length)} owned`);
       }));
+      ok("set headings sit one level below the page heading", heads().every((h) => h.querySelector("h2")));
       chip("sort", "price-desc");
       ok("other sorts have no set headings", heads().length === 0);
       chip("sort", "set"); document.querySelector('#sets [data-set="OGN"]').click();
       ok("one set shown needs no heading", heads().length === 0);
       document.querySelector('#sets [data-set="all"]').click();
 
-      const viewBtn = (v) => document.querySelector(`#view-switch [data-view="${v}"]`);
+      const deckNav = getComputedStyle(document.querySelector("nav.view-switch"));
+      ok("the Decks and Meta switch keeps its own look", deckNav.paddingBottom === "14px" && deckNav.display !== "inline-flex");
+      const viewBtn = (v) => document.querySelector(`#layout-switch [data-view="${v}"]`);
       ok("the collection starts as a grid", viewBtn("grid").getAttribute("aria-pressed") === "true" && !$("#grid").classList.contains("list"));
       viewBtn("list").click();
       const lt = sk.t.tile.getBoundingClientRect();
@@ -531,14 +545,25 @@ function legalDeck() {
       ok("details from the grid say where the card is among those shown", pos() === `1 of ${fmt(order.length)}` && $("#card-prev").disabled);
       $("#card-next").click();
       ok("Next shows the next card shown, in the grid's order", title() === plainName(order[1]) && pos() === `2 of ${fmt(order.length)}`);
-      $("#card").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-      ok("the right arrow key goes on", title() === plainName(order[2]));
-      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 300, clientY: 200, bubbles: true }));
-      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 120, clientY: 210, bubbles: true }));
+      document.activeElement.blur();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      ok("the right arrow key goes on, wherever the focus is", title() === plainName(order[2]));
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true }));
+      ok("Alt with an arrow is left to the browser", title() === plainName(order[2]));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 300, clientY: 200, isPrimary: true, bubbles: true }));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 120, clientY: 210, isPrimary: true, bubbles: true }));
       ok("swiping left goes on", title() === plainName(order[3]));
-      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 200, bubbles: true }));
-      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 280, clientY: 190, bubbles: true }));
+      const pinch = $("#card-body .pager");
+      pinch.dispatchEvent(new PointerEvent("pointerdown", { clientX: 150, clientY: 200, isPrimary: true, bubbles: true }));
+      pinch.dispatchEvent(new PointerEvent("pointerdown", { clientX: 300, clientY: 200, isPrimary: false, bubbles: true }));
+      pinch.dispatchEvent(new PointerEvent("pointerup", { clientX: 150, clientY: 200, isPrimary: true, bubbles: true }));
+      ok("a pinch on the picture isn't a swipe", title() === plainName(order[3]));
+      ok("the picture can't be dragged off, which would stop a mouse swipe", [...document.querySelectorAll("#card-body .shot img")].every((i) => !i.draggable));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 200, isPrimary: true, bubbles: true }));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 280, clientY: 190, isPrimary: true, bubbles: true }));
       ok("swiping right goes back", title() === plainName(order[2]));
+      $("#card").close(); order[1].t.tile.querySelector(".art").click(); $("#card-prev").focus(); $("#card-prev").click();
+      ok("at the first card the focus moves to Next instead of being lost", title() === plainName(order[0]) && document.activeElement === $("#card-next"));
       $("#card").close(); chip("sort", "set");
       location.hash = "stats"; await sleep(50);
       document.querySelector("#stat-top .nm").click();
@@ -553,6 +578,11 @@ function legalDeck() {
       $("#pack").close(); document.querySelector('#sets [data-set="OGN"]').click(); $("#open-pack").click();
       ok("Add a pack starts on the set picked in the strip", packed() === "OGN");
       const [pa, pb, pr] = ["ogn-002-298", "ogn-007-298", "ogn-007a-298"].map((id) => byId[id]), was = [pa, pb, pr].map(qty);
+      typed("2");
+      pa.t.add.click(); await sleep(50);
+      ok("the pack's counts follow a change made while it's open", packRows()[0].querySelector(".n").textContent.startsWith(`have ${was[0] + 1}`));
+      $("#toast-undo").click(); await sleep(1000);
+      const calls0 = __calls;
       typed("2, 007 7a 2 zz9");
       ok("each typed number lists its card; a repeat counts twice, an unknown number says so",
         packRows().map((r) => r.dataset.id ?? "miss").join() === `${pa.id},${pb.id},${pr.id},miss`
@@ -560,12 +590,19 @@ function legalDeck() {
         && $("#pack-add").textContent === "Add 4 cards" && !$("#pack-add").disabled);
       $("#pack-add").click(); await sleep(1000);
       ok("Add puts the pack in, in one save, and says so", !$("#pack").open && [pa, pb, pr].map(qty).join() === `${was[0] + 2},${was[1] + 1},${was[2] + 1}`
-        && rowOf(pa) === was[0] + 2 && rowOf(pr) === was[2] + 1 && $("#toast-text").textContent === "Added 4 cards from Origins.");
+        && rowOf(pa) === was[0] + 2 && rowOf(pb) === was[1] + 1 && rowOf(pr) === was[2] + 1 && __calls - calls0 === 1 && $("#toast-text").textContent === "Added 4 cards from Origins.");
       $("#toast-undo").click(); await sleep(1000);
-      ok("Undo takes the whole pack back out", [pa, pb, pr].map(qty).join() === was.join() && rowOf(pa) === was[0] && rowOf(pr) === was[2]);
+      ok("Undo takes the whole pack back out", [pa, pb, pr].map(qty).join() === was.join() && rowOf(pa) === was[0] && rowOf(pb) === was[1] && rowOf(pr) === was[2]);
+      $("#open-pack").click(); typed("002/298 0007"); $("#pack").close(); $("#open-pack").click();
+      ok("closing the pack clears what was typed", $("#pack-nos").value === "" && !packRows().length);
+      typed("002/298 0007");
+      ok("numbers typed as printed, with the set's total or extra zeros, still match", packRows().map((r) => r.dataset.id).join() === `${pa.id},${pb.id}`);
+      $("#pack").close();
       $("#open-pack").click(); document.querySelector('#pack-sets [data-set="SFD"]').click(); typed("t01");
       ok("a number two cards share is listed and left out", packRows().length === 1 && packRows()[0].classList.contains("miss")
         && packRows()[0].textContent.includes("Several cards") && $("#pack-add").disabled);
+      typed("r1a R01");
+      ok("zeros after a letter are optional too", packRows().map((r) => r.dataset.id).join() === "sfd-r01a,sfd-r01");
       $("#pack").close(); document.querySelector(`#sets [data-set="${sets.at(-1).id}"]`).click(); $("#open-pack").click();
       const packStrip = $("#pack-sets").getBoundingClientRect(), picked = document.querySelector('#pack-sets [aria-pressed="true"]').getBoundingClientRect();
       ok("the picked set's chip is scrolled into view", packed() === sets.at(-1).id && picked.left >= packStrip.left && picked.right <= packStrip.right + 1);
@@ -577,8 +614,14 @@ function legalDeck() {
       __signOutFail = true; $("#signout").click();
       await sleep(300);
       ok("a failed sign-out keeps the device copy", JSON.parse(localStorage.getItem("rb-saved"))[c.id] === 8 && editable());
-      __signOutFail = false; $("#signout").click();
-      await sleep(300);
+      __signOutFail = false;
+      const quickSignOut = sb.auth.signOut;
+      sb.auth.signOut = async () => { await sleep(100); return quickSignOut.call(sb.auth); };  // a slow network
+      $("#signout").click(); await sleep(30);
+      sk.t.add.click(); await sleep(300);
+      sb.auth.signOut = quickSignOut;
+      ok("a tap while signing out isn't kept for the next account", !pending.size && !Object.keys(queued()).length);
+      ok("signing out drops the Undo", $("#toast").hidden);
       ok("signed out, there's no Add a pack", $("#open-pack").hidden);
       ok("sign-out clears the device copy", !localStorage.getItem("rb-saved").includes(c.id) && document.body.classList.contains("ro"));
       location.hash = "stats"; await sleep(50);
