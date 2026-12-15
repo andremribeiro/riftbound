@@ -216,9 +216,9 @@ select.chip { font-family: inherit; color: inherit; }
 .list .qty { grid-area: qty; position: static; }
 .list .add { grid-area: add; position: static; width: 40px; height: 40px; line-height: 40px; box-shadow: none; border: 1px solid var(--line); }
 .list .set-h { padding: 20px 0 8px; }
-.view-switch { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
-.view-switch .chip { border: 0; padding: 6px 10px; }
-.view-switch svg { width: 15px; height: 15px; fill: currentColor; display: block; }
+.layout-switch { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.layout-switch .chip { border: 0; padding: 6px 10px; }
+.layout-switch svg { width: 15px; height: 15px; fill: currentColor; display: block; }
 .count-tools { margin-left: auto; }  /* the switch and Per row wrap together, to the right */
 
 /* Sheets (filters, card details) */
@@ -448,7 +448,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     </div>
     <div class="row count-row"><p class="count" id="count"></p><button type="button" class="btn quiet" id="export-wants" hidden>Copy as Cardmarket wants list</button>
       <div class="row count-tools">
-        <div class="view-switch" id="view-switch" role="group" aria-label="Show cards as">
+        <div class="layout-switch" id="layout-switch" role="group" aria-label="Show cards as">
           <button type="button" class="chip" data-view="grid" aria-label="Grid" title="Grid"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg></button>
           <button type="button" class="chip" data-view="list" aria-label="List" title="List"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h14v2.5H1zM1 6.75h14v2.5H1zM1 11.5h14V14H1z"/></svg></button>
         </div>
@@ -775,11 +775,11 @@ setPerRow(local.get("rb-per-row", 0));
 // Grid or List, kept on this device. Per row means nothing to a list, so it hides.
 function setView(v) {
   $("#grid").classList.toggle("list", v === "list");
-  for (const b of $("#view-switch").children) b.setAttribute("aria-pressed", b.dataset.view === v);
+  for (const b of $("#layout-switch").children) b.setAttribute("aria-pressed", b.dataset.view === v);
   $("#view-collection select.per-row").hidden = v === "list";
   local.set("rb-view", v);
 }
-$("#view-switch").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+$("#layout-switch").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
 setView(local.get("rb-view", "grid") === "list" ? "list" : "grid");
 
 /* ---------- Collection ---------- */
