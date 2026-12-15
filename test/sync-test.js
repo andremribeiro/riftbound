@@ -566,6 +566,9 @@ function legalDeck() {
       $("#open-pack").click(); document.querySelector('#pack-sets [data-set="SFD"]').click(); typed("t01");
       ok("a number two cards share is listed and left out", packRows().length === 1 && packRows()[0].classList.contains("miss")
         && packRows()[0].textContent.includes("Several cards") && $("#pack-add").disabled);
+      $("#pack").close(); document.querySelector(`#sets [data-set="${sets.at(-1).id}"]`).click(); $("#open-pack").click();
+      const packStrip = $("#pack-sets").getBoundingClientRect(), picked = document.querySelector('#pack-sets [aria-pressed="true"]').getBoundingClientRect();
+      ok("the picked set's chip is scrolled into view", packed() === sets.at(-1).id && picked.left >= packStrip.left && picked.right <= packStrip.right + 1);
       $("#pack").close(); document.querySelector('#sets [data-set="all"]').click();
 
       location.hash = "%E0%A4%A"; await sleep(50);

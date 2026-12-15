@@ -247,6 +247,22 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .pager .prev { left: -16px; }
 .pager .next { right: -16px; }
 .pager .nav:disabled { visibility: hidden; }
+/* Add a pack */
+#pack-nos {
+  width: 100%; font: inherit; font-size: 18px; word-spacing: .2em; color: inherit; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+}
+.pack-label { font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: -10px; }
+.pack-list { display: grid; gap: 6px; }
+.pack-list:empty { display: none; }
+.pack-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 12px 6px 6px; border-radius: 12px; background: var(--soft); }
+.pack-row .th { width: 34px; aspect-ratio: 200 / 279; border-radius: 3px; background: var(--line) no-repeat; background-size: 800% 500%; }
+.pack-row b { display: block; font-weight: 550; font-size: 15px; }
+.pack-row small { display: block; color: var(--ink-2); font-size: 12px; }
+.pack-row .n { text-align: right; font-size: 13px; color: var(--ink-2); }
+.pack-row .n strong { display: block; color: var(--ink); font-size: 15px; }
+.pack-row.miss { display: block; padding: 10px 12px; color: var(--bad); font-size: 14px; }
+#pack-add { justify-content: center; min-height: 48px; }
 .sheet-head .pos { margin-left: auto; color: var(--ink-2); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .shot {
   position: relative; width: 100%; aspect-ratio: 200 / 279; border-radius: var(--card-radius); overflow: hidden;
@@ -417,6 +433,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
         <h1>Collection</h1>
         <p class="summary" id="summary"></p>
       </div>
+      <button type="button" class="btn primary" id="open-pack" hidden>Add a pack</button>
     </div>
     <div class="toolbar">
       <input type="search" id="q" placeholder="Search by name or number" aria-label="Search cards">
@@ -553,6 +570,18 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
     </div>
   </div>
 </dialog>
+<dialog class="sheet" id="pack" aria-label="Add a pack">
+  <form class="sheet-in" id="pack-form">
+    <div class="sheet-head"><h2>Add a pack</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
+    <div class="chips" id="pack-sets" role="group" aria-label="Set"></div>
+    <label class="pack-label" for="pack-nos">Card numbers</label>
+    <input type="text" id="pack-nos" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="12 45 007A" autofocus>
+    <p class="muted" style="margin: -8px 0 0; font-size: 13px;">The numbers printed on the cards, with spaces between, such as 007, 007A or 299.</p>
+    <div class="pack-list" id="pack-list"></div>
+    <button type="submit" class="btn primary" id="pack-add" disabled>Add cards</button>
+  </form>
+</dialog>
+
 <dialog class="sheet" id="card" aria-label="Card details"><div class="sheet-in" id="card-body"></div></dialog>
 
 <script>
@@ -958,6 +987,7 @@ function renderCollection() {
   $("#worth-label").textContent = `Collection value at Cardmarket trend prices, ${pricesDate}`
     + (unpriced ? `. ${fmt(unpriced)} owned ${unpriced === 1 ? "card has" : "cards have"} no price.` : "");
   $("#show-unpriced").hidden = !unpriced;
+  $("#open-pack").hidden = !editable();
   countSets($("#sets"), (c) => qty(c) > 0);
   for (const [id, h] of Object.entries(setHeads)) {  // the set chip's count, in words
     const pool = cards.filter((c) => c.set === id), n = pool.filter((c) => qty(c) > 0).length;
@@ -1003,6 +1033,61 @@ $("#toast-undo").addEventListener("click", () => {
   schedule();
   renderAll();
 });
+
+/* ---------- Add a pack ---------- */
+
+let packSet = null;
+const norm = (no) => no.toLowerCase().replace(/^0+(?=.)/, "");  // leading zeros are optional when typing
+const packFind = (set, tok) => cards.filter((c) => c.set === set && norm(c.no) === norm(tok));  // several when token cards share a number
+// The typed numbers as cards and copies, in the order typed, and the numbers that match no card or several.
+function packPicks() {
+  const picks = new Map(), misses = [];
+  for (const tok of $("#pack-nos").value.split(/[\s,;]+/).filter(Boolean)) {
+    const found = packFind(packSet, tok);
+    if (found.length !== 1) { misses.push([tok, found.length]); continue; }
+    const p = picks.get(found[0].id) || { c: found[0], k: 0 };
+    p.k++; picks.set(p.c.id, p);
+  }
+  return { picks: [...picks.values()], misses, total: [...picks.values()].reduce((n, p) => n + p.k, 0) };
+}
+function renderPack() {
+  for (const b of $("#pack-sets").children) b.setAttribute("aria-pressed", b.dataset.set === packSet);
+  const { picks, misses, total } = packPicks(), name = shortSet(sets.find((s) => s.id === packSet));
+  const rows = picks.map(({ c, k }) => {
+    const row = el("div", "pack-row"), th = el("span", "th"), text = el("span"), n = el("span", "n", qty(c) ? `have ${fmt(qty(c))}` : "new");
+    row.dataset.id = c.id;
+    if (c.art) sprite(th, c);
+    text.append(el("b", "", plainName(c)), el("small", "", [c.no, c.rarity, c.variant].filter(Boolean).join(", ")));
+    n.append(el("strong", "", `+${k}`));
+    row.append(th, text, n);
+    return row;
+  });
+  for (const [tok, found] of misses) {
+    rows.push(el("div", "pack-row miss", found ? `Several cards are numbered ${tok}; add those from the collection.` : `No card numbered ${tok} in ${name}.`));
+  }
+  $("#pack-list").replaceChildren(...rows);
+  $("#pack-add").disabled = !total;
+  $("#pack-add").textContent = total ? `Add ${many(total, "card")}` : "Add cards";
+}
+function buildPack() {
+  $("#pack-sets").replaceChildren(...sets.map((s) => { const b = el("button", "chip", shortSet(s)); b.type = "button"; b.dataset.set = s.id; return b; }));
+  $("#pack-sets").addEventListener("click", (e) => { const b = e.target.closest("[data-set]"); if (b) { packSet = b.dataset.set; renderPack(); } });
+  $("#pack-nos").addEventListener("input", renderPack);
+  $("#open-pack").addEventListener("click", () => {
+    packSet = sets.some((s) => s.id === f.set) ? f.set : sets[0].id;
+    renderPack();
+    $("#pack").showModal();
+    $("#pack-sets [aria-pressed=true]").scrollIntoView({ block: "nearest", inline: "nearest" });  // on a phone it may be past the edge
+  });
+  $("#pack-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const { picks, total } = packPicks();
+    if (!total || !editable()) return;
+    addCopies(picks.map(({ c, k }) => [c, k]), `Added ${many(total, "card")} from ${shortSet(sets.find((s) => s.id === packSet))}.`);
+    $("#pack-nos").value = "";
+    $("#pack").close();
+  });
+}
 
 /* ---------- Card details ---------- */
 
@@ -2183,6 +2268,7 @@ async function boot() {
     console.warn("No prices:", e);
   }
   buildCollection();
+  buildPack();
   buildDecks();
   buildFriends();
   applyFilters();
