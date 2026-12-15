@@ -172,10 +172,10 @@ function legalDeck() {
         makeTile(lent).tile.querySelector(".signed")?.textContent === "Signed" && !makeTile(own).tile.querySelector(".signed")
         && $("#card-body").textContent.includes(`No picture of the signed card yet; this one is ${shortSet(sets.find((s) => s.id === twin.set))} ${twin.no}, without the signature.`));
       $("#card").close();
-      const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];
+      const first = byId[$("#grid").querySelector(".tile:not([hidden]) .art").dataset.id];
       ok("sorting by price puts the dearest card first", prices[first.id] === Math.max(...Object.values(prices)));
       chip("sort", "cost");
-      const costs = [...$("#grid").children].slice(0, 300).map((t) => byId[t.querySelector(".art").dataset.id].cost ?? 99);
+      const costs = [...$("#grid").querySelectorAll(".tile")].slice(0, 300).map((t) => byId[t.querySelector(".art").dataset.id].cost ?? 99);
       ok("sorting by energy cost orders the grid", costs.every((x, i) => i === 0 || costs[i - 1] <= x));
       chip("sort", "set");
 

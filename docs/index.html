@@ -136,6 +136,11 @@ select.chip { font-family: inherit; color: inherit; }
 .active-filters .link { font-size: 14px; padding: 6px 4px; }
 .wants { width: 100%; min-height: 160px; font: 14px/1.5 var(--font); }
 .empty { padding: 48px 0; text-align: center; color: var(--ink-2); }
+/* A set's heading, across the whole grid row, when sorted by set. */
+.set-h { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding-top: 6px; }
+.set-h h3 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+.set-h small { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.set-h .progress { flex-basis: 100%; height: 4px; }
 /* What a tap changed, with Undo; above the tab bar on a phone. */
 .toast {
   position: fixed; z-index: 30; left: 50%; translate: -50% 0; bottom: 24px; width: min(440px, calc(100% - 32px));
@@ -696,16 +701,29 @@ setPerRow(local.get("rb-per-row", 0));
 
 /* ---------- Collection ---------- */
 
+// By set, each set after its heading; any other sort, the tiles alone (applyFilters hides the headings).
+function orderGrid() {
+  let set;
+  for (const c of sorted(setOrder)) {
+    if (f.sort === "set" && c.set !== set) $("#grid").append(setHeads[set = c.set]);
+    $("#grid").append(c.t.tile);
+  }
+}
+
+const setHeads = {};  // set id -> its heading in the grid
 function buildCollection() {
-  const frag = document.createDocumentFragment();
   const rank = Object.fromEntries(sets.map((s, i) => [s.id, i]));
   setOrder = [...cards].sort((a, b) => rank[a.set] - rank[b.set] || a.i - b.i);  // the grid follows the set order
+  for (const s of sets) {
+    const h = setHeads[s.id] = el("div", "set-h"), bar = el("span", "progress");
+    h.dataset.set = s.id; bar.append(el("i"));
+    h.append(el("h3", "", shortSet(s)), el("small"), bar);
+  }
   for (const c of setOrder) {
     c.t = makeTile(c);
     c.t.add.setAttribute("aria-label", `Add a copy of ${c.name}`);
-    frag.append(c.t.tile);
   }
-  $("#grid").append(frag);
+  orderGrid();
   $("#grid").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const c = byId[b.dataset.id];
@@ -740,7 +758,7 @@ function buildCollection() {
   $("#filter-groups").addEventListener("click", (e) => {
     const b = e.target.closest(".chip"); if (!b) return;
     f[b.dataset.key] = b.dataset.value;
-    if (b.dataset.key === "sort") for (const c of sorted(setOrder)) $("#grid").append(c.t.tile);  // moves the tiles into the new order
+    if (b.dataset.key === "sort") orderGrid();
     applyFilters();
   });
   $("#open-filters").addEventListener("click", () => $("#filters").showModal());
@@ -815,6 +833,8 @@ function applyFilters() {
   for (const c of cards) c.t.tile.hidden = !matches(c);
   for (const b of $("#filter-groups").querySelectorAll(".chip")) b.setAttribute("aria-pressed", f[b.dataset.key] === b.dataset.value);
   markSets($("#sets"), f.set);
+  const shownSets = new Set(cards.filter((c) => !c.t.tile.hidden).map((c) => c.set));
+  for (const [id, h] of Object.entries(setHeads)) h.hidden = f.sort !== "set" || shownSets.size < 2 || !shownSets.has(id);
   const on = Object.keys(FILTERS).filter((k) => f[k] !== FILTERS[k]);
   $("#filter-count").hidden = !on.length;
   $("#filter-count").textContent = on.length;
@@ -889,6 +909,11 @@ function renderCollection() {
     + (unpriced ? `. ${fmt(unpriced)} owned ${unpriced === 1 ? "card has" : "cards have"} no price.` : "");
   $("#show-unpriced").hidden = !unpriced;
   countSets($("#sets"), (c) => qty(c) > 0);
+  for (const [id, h] of Object.entries(setHeads)) {  // the set chip's count, in words
+    const pool = cards.filter((c) => c.set === id), n = pool.filter((c) => qty(c) > 0).length;
+    h.querySelector("small").textContent = `${fmt(n)} of ${fmt(pool.length)} owned`;
+    h.querySelector(".progress i").style.width = `${(n / pool.length) * 100}%`;
+  }
   renderCount();
 }
 
