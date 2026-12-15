@@ -237,7 +237,17 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .sheet-foot { display: flex; justify-content: space-between; gap: 8px; }
 
 .detail { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 24px; align-items: start; }
-@media (max-width: 720px) { .detail { grid-template-columns: minmax(0, 1fr); } .detail .shot { max-width: 260px; justify-self: center; width: 100%; } }
+@media (max-width: 720px) { .detail { grid-template-columns: minmax(0, 1fr); } .detail > :first-child { max-width: 260px; justify-self: center; width: 100%; } }
+/* The picture with arrows to the cards beside it; pan-y leaves vertical scrolling to the browser and horizontal swipes to the page. */
+.pager { position: relative; touch-action: pan-y; }
+.pager .nav {
+  position: absolute; top: 50%; translate: 0 -50%; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer;
+  background: var(--surface); color: var(--ink); font-size: 26px; line-height: 34px; box-shadow: 0 2px 8px rgb(0 0 0 / .25);
+}
+.pager .prev { left: -16px; }
+.pager .next { right: -16px; }
+.pager .nav:disabled { visibility: hidden; }
+.sheet-head .pos { margin-left: auto; color: var(--ink-2); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .shot {
   position: relative; width: 100%; aspect-ratio: 200 / 279; border-radius: var(--card-radius); overflow: hidden;
   background: var(--soft) no-repeat; background-size: 800% 500%;
@@ -768,7 +778,7 @@ function buildCollection() {
     const b = e.target.closest("button") || e.target.closest(".tile")?.querySelector(".art"); if (!b) return;
     const c = byId[b.dataset.id];
     if (b.classList.contains("add")) { if (editable()) addCopies([[c, 1]], `Added ${plainName(c)}${c.variant ? ` (${c.variant})` : ""}. You have ${Math.min(MAX_COPIES, qty(c) + 1)}.`); }
-    else openCard(c);
+    else openCard(c, [...$("#grid").querySelectorAll(".tile:not([hidden]) .art")].map((a) => byId[a.dataset.id]));
   });
 
   setChips($("#sets"), (set) => { f.set = set; applyFilters(); });
@@ -996,12 +1006,18 @@ $("#toast-undo").addEventListener("click", () => {
 
 /* ---------- Card details ---------- */
 
-let sheetCard = null;
-function openCard(c) {
-  sheetCard = c;
+// Opened from the collection, the sheet pages through the cards shown, in the grid's order; from anywhere else, just the one.
+let sheetCard = null, sheetList = null;
+function openCard(c, list = null) {
+  sheetCard = c; sheetList = list?.length > 1 ? list : null;
   renderCard();
   if (!$("#card").open) $("#card").showModal();
 }
+function stepCard(d) {
+  const next = sheetList?.[sheetList.indexOf(sheetCard) + d];
+  if (next) { sheetCard = next; renderCard(); }
+}
+$("#card").addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") stepCard(-1); else if (e.key === "ArrowRight") stepCard(1); });
 
 function stepper(label, value, onStep, enabled) {
   const row = el("div", "stepper");
@@ -1020,7 +1036,10 @@ function renderCard() {
   const focused = $("#card-body").contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
   const head = el("div", "sheet-head");
   const close = el("button", "close", "×"); close.type = "button"; close.dataset.close = ""; close.setAttribute("aria-label", "Close");
-  head.append(el("h2", "", plainName(c)), close);
+  head.append(el("h2", "", plainName(c)));
+  const at = sheetList ? sheetList.indexOf(c) : -1;
+  if (at >= 0) { const pos = el("span", "pos", `${fmt(at + 1)} of ${fmt(sheetList.length)}`); pos.id = "card-pos"; head.append(pos); }
+  head.append(close);
 
   const shot = el("div", "shot" + (c.landscape ? " landscape" : ""));
   if (c.art && !c.landscape) sprite(shot, c);  // the sharp image loads over it; landscape art is rotated in the sprite
@@ -1071,7 +1090,24 @@ function renderCard() {
       }
     } else facts.append(el("p", "muted", `Can't go in a ${plainName(L)} deck.`));
   }
-  const body = el("div", "detail"); body.append(shot, facts);
+  let pic = shot;
+  if (at >= 0) {
+    pic = el("div", "pager");
+    const nav = (d, label, text) => {
+      const b = el("button", `nav ${d < 0 ? "prev" : "next"}`, text);
+      b.type = "button"; b.id = d < 0 ? "card-prev" : "card-next"; b.setAttribute("aria-label", label);
+      b.disabled = !sheetList[at + d]; b.onclick = () => stepCard(d);
+      return b;
+    };
+    pic.append(shot, nav(-1, "Previous card", "‹"), nav(1, "Next card", "›"));
+    let from = null;
+    pic.addEventListener("pointerdown", (e) => { from = e; });
+    pic.addEventListener("pointerup", (e) => {
+      const dx = e.clientX - from?.clientX, dy = e.clientY - from?.clientY; from = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) stepCard(dx < 0 ? 1 : -1);  // a swipe, not a tap or a scroll
+    });
+  }
+  const body = el("div", "detail"); body.append(pic, facts);
   $("#card-body").replaceChildren(head, body);
   if (focused) [...$("#card-body").querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === focused && !x.disabled)?.focus();
 }
