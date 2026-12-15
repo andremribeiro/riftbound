@@ -131,6 +131,9 @@ select.chip { font-family: inherit; color: inherit; }
 .count { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
 .count-row { margin-bottom: 4px; }
 .count-row .count { margin: 0 auto 0 0; }
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 12px; }
+.active-filters .x { font-size: 17px; line-height: 1; opacity: .75; }
+.active-filters .link { font-size: 14px; padding: 6px 4px; }
 .wants { width: 100%; min-height: 160px; font: 14px/1.5 var(--font); }
 .empty { padding: 48px 0; text-align: center; color: var(--ink-2); }
 /* What a tap changed, with Undo; above the tab bar on a phone. */
@@ -386,6 +389,7 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
       <div class="chips" id="other-sets" role="group" aria-label="Other sets" hidden></div>
     </div>
     <div class="row count-row"><p class="count" id="count"></p><button type="button" class="btn quiet" id="export-wants" hidden>Copy as Cardmarket wants list</button><select class="chip per-row" aria-label="Cards per row"></select></div>
+    <div class="active-filters" id="active-filters" hidden></div>
     <div class="grid" id="grid"></div>
     <p class="empty" id="empty" hidden>No cards match these filters.</p>
   </section>
@@ -548,6 +552,9 @@ let decksError = null;                         // why decks didn't load on the l
 const printings = {};  // name key -> every printing, in collector order
 const firstOf = {};    // name key -> the printing decks use
 const f = { set: "all", q: "", show: "all", rarity: "", domain: "", type: "", variant: "", sort: "set" };
+// The Filters sheet's filters and their defaults: one set otherwise counts on the badge and shows as a chip.
+const FILTERS = { show: "all", rarity: "", domain: "", type: "", variant: "" };
+const filterLabels = {};  // key -> value -> the label the Filters sheet shows
 const ui = { deck: null, poolType: "", poolQ: "", legendQ: "" };
 
 // The device keeps the last saved state (instant start, offline browsing) and
@@ -717,6 +724,7 @@ function buildCollection() {
     ["type", "Card type", [["", "Any"], ...TYPES.map((t) => [t, t])]],
     ["variant", "Printing", [["", "Any"], ["standard", "Standard"], ...VARIANTS.map((v) => [v, v])]],
   ];
+  for (const [key, , opts] of groups) filterLabels[key] = Object.fromEntries(opts);
   $("#filter-groups").replaceChildren(...groups.map(([key, title, opts]) => {
     const g = el("div", "group");
     const row = el("div", "chips");
@@ -738,7 +746,7 @@ function buildCollection() {
   $("#open-filters").addEventListener("click", () => $("#filters").showModal());
   $("#show-unpriced").addEventListener("click", () => {  // on Stats; the cards it means are on Collection
     // Start from no filters: a search or set left on Collection would hide cards the label just counted.
-    Object.assign(f, { set: "all", q: "", show: "unpriced", rarity: "", domain: "", type: "", variant: "" });
+    Object.assign(f, FILTERS, { set: "all", q: "", show: "unpriced" });
     $("#q").value = "";
     applyFilters();
     location.hash = "collection";
@@ -748,7 +756,12 @@ function buildCollection() {
     showWants("Wants list for the missing cards", names.map((n) => `1x ${n}`),
       "One copy of each card shown; printings of the same card are one line.");
   });
-  $("#clear-filters").addEventListener("click", () => { Object.assign(f, { show: "all", rarity: "", domain: "", type: "", variant: "" }); applyFilters(); });
+  $("#clear-filters").addEventListener("click", () => { Object.assign(f, FILTERS); applyFilters(); });
+  $("#active-filters").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.clear != null) Object.assign(f, FILTERS); else f[b.dataset.key] = FILTERS[b.dataset.key];
+    applyFilters();
+  });
 }
 
 const inSet = (c, set) => set === "all" || (set === "other" ? c.other : c.set === set);
@@ -802,9 +815,20 @@ function applyFilters() {
   for (const c of cards) c.t.tile.hidden = !matches(c);
   for (const b of $("#filter-groups").querySelectorAll(".chip")) b.setAttribute("aria-pressed", f[b.dataset.key] === b.dataset.value);
   markSets($("#sets"), f.set);
-  const active = ["rarity", "domain", "type", "variant"].filter((k) => f[k]).length + (f.show !== "all");
-  $("#filter-count").hidden = !active;
-  $("#filter-count").textContent = active;
+  const on = Object.keys(FILTERS).filter((k) => f[k] !== FILTERS[k]);
+  $("#filter-count").hidden = !on.length;
+  $("#filter-count").textContent = on.length;
+  // Each filter that's on as a chip under the count, so it's plain why cards are missing; its × turns just that one off.
+  const chips = on.map((k) => {
+    const label = filterLabels[k][f[k]] ?? f[k], b = el("button", "chip", label);
+    b.type = "button"; b.dataset.key = k; b.setAttribute("aria-pressed", "true"); b.setAttribute("aria-label", `Remove the filter ${label}`);
+    if (k === "domain") { const d = el("span", "dot"); d.style.background = `var(--d-${f[k].toLowerCase()})`; b.prepend(d); }
+    b.append(el("span", "x", "×"));
+    return b;
+  });
+  if (on.length > 1) { const all = el("button", "link", "Clear all"); all.type = "button"; all.dataset.clear = ""; chips.push(all); }
+  $("#active-filters").replaceChildren(...chips);
+  $("#active-filters").hidden = !on.length;
   renderCount();
 }
 
