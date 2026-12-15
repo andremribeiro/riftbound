@@ -242,7 +242,7 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .detail { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 24px; align-items: start; }
 @media (max-width: 720px) { .detail { grid-template-columns: minmax(0, 1fr); } .detail > :first-child { max-width: 260px; justify-self: center; width: 100%; } }
 /* The picture with arrows to the cards beside it; pan-y leaves vertical scrolling to the browser and horizontal swipes to the page. */
-.pager { position: relative; touch-action: pan-y; }
+.pager { position: relative; touch-action: pan-y pinch-zoom; }
 .pager .nav {
   position: absolute; top: 50%; translate: 0 -50%; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer;
   background: var(--surface); color: var(--ink); font-size: 26px; line-height: 34px; box-shadow: 0 2px 8px rgb(0 0 0 / .25);
@@ -1111,9 +1111,15 @@ function openCard(c, list = null) {
 }
 function stepCard(d) {
   const next = sheetList?.[sheetList.indexOf(sheetCard) + d];
-  if (next) { sheetCard = next; renderCard(); }
+  if (next) { sheetCard = next; renderCard(); $("#card").scrollTop = 0; }  // each card opens at its picture
 }
-$("#card").addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") stepCard(-1); else if (e.key === "ArrowRight") stepCard(1); });
+// The arrow keys page through wherever the focus is while the sheet is open; with a modifier they stay the browser's (Alt+← is Back).
+document.addEventListener("keydown", (e) => {
+  const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!d || !sheetList || !$("#card").open || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  stepCard(d);
+});
 
 function stepper(label, value, onStep, enabled) {
   const row = el("div", "stepper");
@@ -1133,15 +1139,15 @@ function renderCard() {
   const head = el("div", "sheet-head");
   const close = el("button", "close", "×"); close.type = "button"; close.dataset.close = ""; close.setAttribute("aria-label", "Close");
   head.append(el("h2", "", plainName(c)));
-  const at = sheetList ? sheetList.indexOf(c) : -1;
-  if (at >= 0) { const pos = el("span", "pos", `${fmt(at + 1)} of ${fmt(sheetList.length)}`); pos.id = "card-pos"; head.append(pos); }
+  const place = sheetList ? sheetList.indexOf(c) : -1;
+  if (place >= 0) { const pos = el("span", "pos", `${fmt(place + 1)} of ${fmt(sheetList.length)}`); pos.id = "card-pos"; head.append(pos); }
   head.append(close);
 
   const shot = el("div", "shot" + (c.landscape ? " landscape" : ""));
   if (c.art && !c.landscape) sprite(shot, c);  // the sharp image loads over it; landscape art is rotated in the sprite
   if (c.image) {
     // Riot's CDN refuses requests that name another site as the referrer, so send none.
-    const img = el("img"); img.alt = plainName(c); img.referrerPolicy = "no-referrer"; img.decoding = "async";
+    const img = el("img"); img.draggable = false; img.alt = plainName(c); img.referrerPolicy = "no-referrer"; img.decoding = "async";
     img.src = `${c.image}${c.image.includes("?") ? "&" : "?"}w=600&fm=webp&q=85`;
     img.onerror = () => img.remove();
     shot.append(img);
@@ -1187,25 +1193,28 @@ function renderCard() {
     } else facts.append(el("p", "muted", `Can't go in a ${plainName(L)} deck.`));
   }
   let pic = shot;
-  if (at >= 0) {
+  if (place >= 0) {
     pic = el("div", "pager");
     const nav = (d, label, text) => {
       const b = el("button", `nav ${d < 0 ? "prev" : "next"}`, text);
       b.type = "button"; b.id = d < 0 ? "card-prev" : "card-next"; b.setAttribute("aria-label", label);
-      b.disabled = !sheetList[at + d]; b.onclick = () => stepCard(d);
+      b.disabled = !sheetList[place + d]; b.onclick = () => stepCard(d);
       return b;
     };
     pic.append(shot, nav(-1, "Previous card", "‹"), nav(1, "Next card", "›"));
     let from = null;
-    pic.addEventListener("pointerdown", (e) => { from = e; });
+    pic.addEventListener("pointerdown", (e) => { from = e.isPrimary ? e : null; });  // a second finger is a pinch
+    pic.addEventListener("pointercancel", () => { from = null; });
     pic.addEventListener("pointerup", (e) => {
+      if (!e.isPrimary) return;
       const dx = e.clientX - from?.clientX, dy = e.clientY - from?.clientY; from = null;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) stepCard(dx < 0 ? 1 : -1);  // a swipe, not a tap or a scroll
     });
   }
   const body = el("div", "detail"); body.append(pic, facts);
   $("#card-body").replaceChildren(head, body);
-  if (focused) [...$("#card-body").querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === focused && !x.disabled)?.focus();
+  if (focused) ([...$("#card-body").querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === focused && !x.disabled)
+    ?? $("#card-body .nav:not(:disabled)") ?? close).focus();
 }
 
 for (const dlg of document.querySelectorAll("dialog.sheet")) {
