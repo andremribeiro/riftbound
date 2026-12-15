@@ -1048,7 +1048,8 @@ $("#toast-undo").addEventListener("click", () => {
 /* ---------- Add a pack ---------- */
 
 let packSet = null;
-const norm = (no) => no.toLowerCase().replace(/^0+(?=.)/, "");  // leading zeros are optional when typing
+// As printed ("007/298") or not, leading zeros optional, after a letter too ("T1" is T01).
+const norm = (no) => no.toLowerCase().replace(/\/.*/, "").replace(/(^|[a-z])0+(?=\d)/g, "$1");
 const packFind = (set, tok) => cards.filter((c) => c.set === set && norm(c.no) === norm(tok));  // several when token cards share a number
 // The typed numbers as cards and copies, in the order typed, and the numbers that match no card or several.
 function packPicks() {
@@ -1086,6 +1087,7 @@ function buildPack() {
   $("#pack-nos").addEventListener("input", renderPack);
   $("#open-pack").addEventListener("click", () => {
     packSet = sets.some((s) => s.id === f.set) ? f.set : sets[0].id;
+    $("#pack-nos").value = "";  // each pack starts empty, not with numbers left from another set
     renderPack();
     $("#pack").showModal();
     $("#pack-sets [aria-pressed=true]").scrollIntoView({ block: "nearest", inline: "nearest" });  // on a phone it may be past the edge
@@ -1095,7 +1097,6 @@ function buildPack() {
     const { picks, total } = packPicks();
     if (!total || !editable()) return;
     addCopies(picks.map(({ c, k }) => [c, k]), `Added ${many(total, "card")} from ${shortSet(sets.find((s) => s.id === packSet))}.`);
-    $("#pack-nos").value = "";
     $("#pack").close();
   });
 }
@@ -2050,6 +2051,7 @@ function renderAll() {
   const waiting = user ? waitingForMe() : 0;  // requests and offers that need your answer
   for (const b of document.querySelectorAll("[data-tab=friends] .badge")) { b.hidden = !waiting; b.textContent = waiting; }
   if ($("#card").open) renderCard();
+  if ($("#pack").open) renderPack();  // its counts
 }
 
 /* ---------- Sync ---------- */
