@@ -194,6 +194,29 @@ select.chip { font-family: inherit; color: inherit; }
   .meta { display: none; }
 }
 @container (max-width: 40px) { .qty, .add { display: none; } }  /* an overview: the badge and button would cover the card; a tap opens it */
+.rar { display: none; }
+/* List: the same tiles as rows, quicker to check off against a binder. The empty first and last rows
+   take up the picture's extra height, so the text stays centred beside it. */
+.grid.list { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.list .tile {
+  grid-template-columns: 40px minmax(0, 1fr) auto auto; grid-template-rows: 1fr auto auto auto 1fr;
+  grid-template-areas: "pic . qty add" "pic name qty add" "pic meta qty add" "pic tag qty add" "pic . qty add";
+  column-gap: 12px; row-gap: 0; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); cursor: pointer;
+}
+.list .frame { display: contents; }
+.list .art { grid-area: pic; padding: 0; font-size: 0; border-radius: 3px; }
+.list .name { grid-area: name; font-size: 15px; }
+.list .meta { grid-area: meta; justify-content: flex-start; gap: 10px; font-size: 13px; }
+.list .meta .price { margin-left: auto; }
+.list .rar { display: inline; }
+.list .signed { display: block; grid-area: tag; position: static; justify-self: start; margin-top: 3px; padding: 0 6px; line-height: 18px; font-size: 11px; box-shadow: none; }
+.list .qty { grid-area: qty; position: static; }
+.list .add { grid-area: add; position: static; width: 40px; height: 40px; line-height: 40px; box-shadow: none; border: 1px solid var(--line); }
+.list .set-h { padding: 20px 0 8px; }
+.view-switch { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.view-switch .chip { border: 0; padding: 6px 10px; }
+.view-switch svg { width: 15px; height: 15px; fill: currentColor; display: block; }
+.count-tools { margin-left: auto; }  /* the switch and Per row wrap together, to the right */
 
 /* Sheets (filters, card details) */
 dialog.sheet {
@@ -393,7 +416,14 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
       <div class="chips" id="main-sets"></div>
       <div class="chips" id="other-sets" role="group" aria-label="Other sets" hidden></div>
     </div>
-    <div class="row count-row"><p class="count" id="count"></p><button type="button" class="btn quiet" id="export-wants" hidden>Copy as Cardmarket wants list</button><select class="chip per-row" aria-label="Cards per row"></select></div>
+    <div class="row count-row"><p class="count" id="count"></p><button type="button" class="btn quiet" id="export-wants" hidden>Copy as Cardmarket wants list</button>
+      <div class="row count-tools">
+        <div class="view-switch" id="view-switch" role="group" aria-label="Show cards as">
+          <button type="button" class="chip" data-view="grid" aria-label="Grid" title="Grid"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg></button>
+          <button type="button" class="chip" data-view="list" aria-label="List" title="List"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h14v2.5H1zM1 6.75h14v2.5H1zM1 11.5h14V14H1z"/></svg></button>
+        </div>
+        <select class="chip per-row" aria-label="Cards per row"></select>
+      </div></div>
     <div class="active-filters" id="active-filters" hidden></div>
     <div class="grid" id="grid"></div>
     <p class="empty" id="empty" hidden>No cards match these filters.</p>
@@ -681,7 +711,7 @@ function makeTile(c, label) {
   // A signature shown with its unsigned printing's picture (build.py, borrow_art): say it's the signed card.
   if (c.artFrom && c.variant === "Signature") frame.append(el("span", "signed", "Signed"));
   const meta = el("div", "meta");
-  meta.append(el("span", "", `${c.set} ${c.no}`), el("span", "price", euro(prices[c.id])));
+  meta.append(el("span", "", `${c.set} ${c.no}`), el("span", "rar", [c.rarity, c.variant].filter(Boolean).join(", ")), el("span", "price", euro(prices[c.id])));
   tile.append(frame, el("div", "name", c.name), meta);
   return { tile, qty: qtyEl, add };
 }
@@ -698,6 +728,16 @@ for (const s of document.querySelectorAll("select.per-row")) {
   s.addEventListener("change", () => setPerRow(+s.value));
 }
 setPerRow(local.get("rb-per-row", 0));
+
+// Grid or List, kept on this device. Per row means nothing to a list, so it hides.
+function setView(v) {
+  $("#grid").classList.toggle("list", v === "list");
+  for (const b of $("#view-switch").children) b.setAttribute("aria-pressed", b.dataset.view === v);
+  $("#view-collection select.per-row").hidden = v === "list";
+  local.set("rb-view", v);
+}
+$("#view-switch").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+setView(local.get("rb-view", "grid") === "list" ? "list" : "grid");
 
 /* ---------- Collection ---------- */
 
@@ -725,7 +765,7 @@ function buildCollection() {
   }
   orderGrid();
   $("#grid").addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b) return;
+    const b = e.target.closest("button") || e.target.closest(".tile")?.querySelector(".art"); if (!b) return;
     const c = byId[b.dataset.id];
     if (b.classList.contains("add")) { if (editable()) addCopies([[c, 1]], `Added ${plainName(c)}${c.variant ? ` (${c.variant})` : ""}. You have ${Math.min(MAX_COPIES, qty(c) + 1)}.`); }
     else openCard(c);
