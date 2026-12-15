@@ -133,6 +133,15 @@ select.chip { font-family: inherit; color: inherit; }
 .count-row .count { margin: 0 auto 0 0; }
 .wants { width: 100%; min-height: 160px; font: 14px/1.5 var(--font); }
 .empty { padding: 48px 0; text-align: center; color: var(--ink-2); }
+/* What a tap changed, with Undo; above the tab bar on a phone. */
+.toast {
+  position: fixed; z-index: 30; left: 50%; translate: -50% 0; bottom: 24px; width: min(440px, calc(100% - 32px));
+  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 14px;
+  background: #1d2027; color: #fff; font-size: 15px; box-shadow: 0 10px 30px rgb(0 0 0 / .35);
+}
+.toast span { flex: 1; min-width: 0; }
+.toast .btn { background: #fff; color: #1d2027; border-color: #fff; min-height: 40px; }
+@media (max-width: 720px) { .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
 
 /* --grid-cols is the Per row setting; unset, each grid fits as many cards as its width allows. */
 .grid { display: grid; grid-template-columns: var(--grid-cols, repeat(auto-fill, minmax(156px, 1fr))); gap: 22px 16px; }
@@ -467,6 +476,8 @@ textarea.field { border-radius: 12px; min-height: 72px; resize: vertical; }
   </section>
 </main>
 
+<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button type="button" class="btn" id="toast-undo">Undo</button></div>
+
 <nav class="tabbar" aria-label="Sections">
   <a href="#collection" data-tab="collection">Collection</a>
   <a href="#decks" data-tab="decks">Decks</a>
@@ -691,7 +702,7 @@ function buildCollection() {
   $("#grid").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const c = byId[b.dataset.id];
-    if (b.classList.contains("add")) { if (editable()) changeOwned(c, 1); }
+    if (b.classList.contains("add")) { if (editable()) addCopies([[c, 1]], `Added ${plainName(c)}${c.variant ? ` (${c.variant})` : ""}. You have ${Math.min(MAX_COPIES, qty(c) + 1)}.`); }
     else openCard(c);
   });
 
@@ -863,6 +874,36 @@ function changeOwned(c, delta) {
   schedule();
   renderAll();
 }
+
+// Copies added from the grid or a pack, in one save, then a message with Undo: a mis-tap costs one tap.
+function addCopies(adds, text) {
+  const before = adds.map(([c]) => [c.id, qty(c)]);
+  for (const [c, k] of adds) pending.set(c.id, Math.min(MAX_COPIES, qty(c) + k));
+  if (keep()) status("Saving…");
+  schedule();
+  renderAll();
+  toast(text, before);
+}
+
+let undo = null, toastTimer;
+function toast(text, before) {
+  undo = before ? { uid: user?.id, before } : null;
+  $("#toast-text").textContent = text;
+  $("#toast-undo").hidden = !before;
+  $("#toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 6000);
+}
+function hideToast() { clearTimeout(toastTimer); $("#toast").hidden = true; undo = null; }
+$("#toast-undo").addEventListener("click", () => {
+  const u = undo;
+  hideToast();
+  if (!u || u.uid !== user?.id || !editable()) return;  // signed out or switched account since
+  for (const [id, n] of u.before) pending.set(id, n);  // writes are absolute: the old counts simply go out again
+  if (keep()) status("Saving…");
+  schedule();
+  renderAll();
+});
 
 /* ---------- Card details ---------- */
 
@@ -1875,6 +1916,7 @@ function onSession(session) {
   const before = user?.id;
   user = session?.user || null;
   sessionKnown = true;
+  if (user?.id !== before) hideToast();  // its Undo belongs to the account that tapped
   if (user && owner && owner !== user.id) {  // another account: this device's copy isn't theirs
     saved = {}; savedDecks = {}; pending.clear(); pendingDecks.clear(); owner = null; keep();
   }

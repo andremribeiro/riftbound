@@ -472,6 +472,102 @@ function legalDeck() {
       ok("accepting asks the database to do the trade, then reloads your cards",
         __rpc.some((r) => r.name === "answer_trade" && r.args.trade_id === "t-in" && r.args.answer === "accepted") && __loads > loadsBefore);
 
+      // Collection UI: undo, filter chips, set headings, list view, paging through details, adding a pack.
+      location.hash = "collection"; await sleep(50);
+      $("#clear-filters").click(); $("#q").value = ""; $("#q").dispatchEvent(new Event("input"));
+      document.querySelector('#sets [data-set="all"]').click(); chip("sort", "set");
+      const shownNow = () => cards.filter((x) => !x.t.tile.hidden);
+      const rowOf = (x) => __db.find((r) => r.card_id === x.id && r.user_id === "u1")?.n ?? 0;
+      const sk = byId["ogn-010-298"], skBefore = qty(sk);
+      sk.t.add.click(); await sleep(50);
+      ok("a tap says what changed, with Undo", !$("#toast").hidden && !$("#toast-undo").hidden
+        && $("#toast-text").textContent === `Added ${plainName(sk)}. You have ${skBefore + 1}.`);
+      $("#toast-undo").click(); await sleep(1000);
+      ok("Undo puts the count back and saves it", qty(sk) === skBefore && rowOf(sk) === skBefore && $("#toast").hidden);
+
+      const activeChips = () => [...document.querySelectorAll("#active-filters .chip")].map((b) => b.textContent.replace("×", "").trim());
+      ok("with no filters on, there are no filter chips", $("#active-filters").hidden && !activeChips().length);
+      chip("show", "owned"); chip("domain", "Fury");
+      ok("each active filter shows as a chip, with Clear all", !$("#active-filters").hidden && activeChips().join() === "Owned,Fury"
+        && !!document.querySelector("#active-filters [data-clear]"));
+      document.querySelector('#active-filters .chip[data-key="domain"]').click();
+      ok("a chip's × removes just that filter", f.domain === "" && f.show === "owned" && activeChips().join() === "Owned"
+        && !document.querySelector("#active-filters [data-clear]") && shownNow().every((x) => qty(x) > 0));
+      chip("variant", "Alt art"); document.querySelector("#active-filters [data-clear]").click();
+      ok("Clear all removes every filter", f.show === "all" && f.variant === "" && $("#active-filters").hidden && shownNow().length === cards.length);
+
+      const heads = () => [...document.querySelectorAll("#grid .set-h")].filter((h) => !h.hidden);
+      const cardOf = (e) => byId[e?.querySelector(".art")?.dataset.id];
+      ok("sorted by set, each set starts with a heading and its count", heads().length === new Set(cards.map((x) => x.set)).size && heads().every((h) => {
+        let e = h.nextElementSibling; while (e && e.hidden) e = e.nextElementSibling;
+        const s = sets.find((x) => x.id === h.dataset.set), pool = cards.filter((x) => x.set === s.id);
+        return cardOf(e)?.set === s.id && h.textContent.includes(shortSet(s))
+          && h.textContent.includes(`${fmt(pool.filter((x) => qty(x) > 0).length)} of ${fmt(pool.length)} owned`);
+      }));
+      chip("sort", "price-desc");
+      ok("other sorts have no set headings", heads().length === 0);
+      chip("sort", "set"); document.querySelector('#sets [data-set="OGN"]').click();
+      ok("one set shown needs no heading", heads().length === 0);
+      document.querySelector('#sets [data-set="all"]').click();
+
+      const viewBtn = (v) => document.querySelector(`#view-switch [data-view="${v}"]`);
+      ok("the collection starts as a grid", viewBtn("grid").getAttribute("aria-pressed") === "true" && !$("#grid").classList.contains("list"));
+      viewBtn("list").click();
+      const lt = sk.t.tile.getBoundingClientRect();
+      ok("List shows one card per row and is kept", $("#grid").classList.contains("list") && local.get("rb-view") === "list"
+        && lt.width > $("#grid").getBoundingClientRect().width * 0.9 && lt.height < 90 && $("#view-collection select.per-row").hidden);
+      const skNow = qty(sk);
+      sk.t.add.click(); await sleep(50);
+      ok("a row's round button adds a copy", qty(sk) === skNow + 1 && sk.t.qty.textContent === String(skNow + 1));
+      $("#toast-undo").click(); await sleep(50);
+      viewBtn("grid").click();
+      ok("Grid brings the tiles back", !$("#grid").classList.contains("list") && local.get("rb-view") === "grid"
+        && sk.t.tile.getBoundingClientRect().height > 90);
+
+      chip("sort", "price-desc");
+      const order = [...$("#grid").querySelectorAll(".tile:not([hidden]) .art")].map((a) => byId[a.dataset.id]);
+      const pos = () => $("#card-pos")?.textContent, title = () => $("#card-body h2").textContent;
+      order[0].t.tile.querySelector(".art").click();
+      ok("details from the grid say where the card is among those shown", pos() === `1 of ${fmt(order.length)}` && $("#card-prev").disabled);
+      $("#card-next").click();
+      ok("Next shows the next card shown, in the grid's order", title() === plainName(order[1]) && pos() === `2 of ${fmt(order.length)}`);
+      $("#card").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      ok("the right arrow key goes on", title() === plainName(order[2]));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 300, clientY: 200, bubbles: true }));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 120, clientY: 210, bubbles: true }));
+      ok("swiping left goes on", title() === plainName(order[3]));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 200, bubbles: true }));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 280, clientY: 190, bubbles: true }));
+      ok("swiping right goes back", title() === plainName(order[2]));
+      $("#card").close(); chip("sort", "set");
+      location.hash = "stats"; await sleep(50);
+      document.querySelector("#stat-top .nm").click();
+      ok("details opened from Stats show just that card", $("#card").open && !$("#card-pos") && !$("#card-next"));
+      $("#card").close(); location.hash = "collection"; await sleep(50);
+
+      const typed = (v) => { $("#pack-nos").value = v; $("#pack-nos").dispatchEvent(new Event("input")); };
+      const packRows = () => [...document.querySelectorAll("#pack-list .pack-row")];
+      const packed = () => document.querySelector('#pack-sets [aria-pressed="true"]')?.dataset.set;
+      $("#open-pack").click();
+      ok("Add a pack starts on the newest set when All sets is picked", $("#pack").open && packed() === sets[0].id && $("#pack-add").disabled);
+      $("#pack").close(); document.querySelector('#sets [data-set="OGN"]').click(); $("#open-pack").click();
+      ok("Add a pack starts on the set picked in the strip", packed() === "OGN");
+      const [pa, pb, pr] = ["ogn-002-298", "ogn-007-298", "ogn-007a-298"].map((id) => byId[id]), was = [pa, pb, pr].map(qty);
+      typed("2, 007 7a 2 zz9");
+      ok("each typed number lists its card; a repeat counts twice, an unknown number says so",
+        packRows().map((r) => r.dataset.id ?? "miss").join() === `${pa.id},${pb.id},${pr.id},miss`
+        && packRows()[0].querySelector(".n strong").textContent === "+2" && packRows()[3].textContent.includes("zz9")
+        && $("#pack-add").textContent === "Add 4 cards" && !$("#pack-add").disabled);
+      $("#pack-add").click(); await sleep(1000);
+      ok("Add puts the pack in, in one save, and says so", !$("#pack").open && [pa, pb, pr].map(qty).join() === `${was[0] + 2},${was[1] + 1},${was[2] + 1}`
+        && rowOf(pa) === was[0] + 2 && rowOf(pr) === was[2] + 1 && $("#toast-text").textContent === "Added 4 cards from Origins.");
+      $("#toast-undo").click(); await sleep(1000);
+      ok("Undo takes the whole pack back out", [pa, pb, pr].map(qty).join() === was.join() && rowOf(pa) === was[0] && rowOf(pr) === was[2]);
+      $("#open-pack").click(); document.querySelector('#pack-sets [data-set="SFD"]').click(); typed("t01");
+      ok("a number two cards share is listed and left out", packRows().length === 1 && packRows()[0].classList.contains("miss")
+        && packRows()[0].textContent.includes("Several cards") && $("#pack-add").disabled);
+      $("#pack").close(); document.querySelector('#sets [data-set="all"]').click();
+
       location.hash = "%E0%A4%A"; await sleep(50);
       ok("a malformed address opens the collection instead of breaking the page", !$("#view-collection").hidden);
 
@@ -480,6 +576,7 @@ function legalDeck() {
       ok("a failed sign-out keeps the device copy", JSON.parse(localStorage.getItem("rb-saved"))[c.id] === 8 && editable());
       __signOutFail = false; $("#signout").click();
       await sleep(300);
+      ok("signed out, there's no Add a pack", $("#open-pack").hidden);
       ok("sign-out clears the device copy", !localStorage.getItem("rb-saved").includes(c.id) && document.body.classList.contains("ro"));
       location.hash = "stats"; await sleep(50);
       ok("with nothing owned, Most valuable says so", ($("#stat-top")?.textContent ?? "").includes("Cards you own with a price show up here."));
