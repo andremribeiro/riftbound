@@ -2,8 +2,10 @@
 its overnumbered twin (299) share a collector number, so collector order puts
 the signature first, while Cardmarket lists them overnumbered, then signature.
 Run: python3 -I test/test_prices.py (test/run.sh runs it too)."""
+import json
 import pathlib
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import prices  # noqa: E402
@@ -62,3 +64,30 @@ assert prices.price({"avg": 1.29, "trend": 1.32, "trend-foil": 2.81}) == 1.32
 assert prices.price({"avg": 14.99, "trend": 14.99, "trend-foil": 0}) == 14.99
 assert not prices.price({"avg": None, "trend": 9.0, "trend-foil": 0})
 print("PASS a foil-only card takes its foil trend, not the stale non-foil one")
+
+# A small bundle set shares an expansion with other promos: it must take only its own
+# products, or the promo beside it pairs with a later, dearer reissue elsewhere.
+product = lambda i, name, exp, day: {"idProduct": i, "name": name, "idExpansion": exp, "dateAdded": f"{day} 10:00:00"}
+files = {
+    "productList": {"products": [
+        product(1, "Teemo, Scout", 6322, "2025-09-19"), product(2, "Tryndamere, Barbarian", 6322, "2025-11-24"),
+        product(3, "Discipline", 6322, "2025-10-30"), product(4, "Tryndamere, Barbarian", 6480, "2026-11-24"),
+        product(5, "Heimerdinger, Inventor", 6322, "2025-11-20"), product(6, "Heimerdinger, Inventor", 6480, "2025-12-01")]},
+    "priceGuide": {"createdAt": "2026-12-24T02:42:21+0100", "priceGuides": [
+        {"idProduct": i, "avg": None, "trend-foil": t} for i, t in ((1, 7.0), (2, 0.55), (3, 3.32), (4, 59.99), (5, 39.21), (6, 298.75))]},
+}
+prices.get_json = lambda url: files[url.split("/")[-2]]
+with tempfile.TemporaryDirectory() as tmp:
+    site = pathlib.Path(tmp)
+    (site / "cards.json").write_text(json.dumps({
+        "sets": [{"id": "GRFT", "name": "Gift of the Rift Bundle"}, {"id": "OPP", "name": "Organized Play Promotional Cards"},
+                 {"id": "JDG", "name": "Judge Promotional Cards"}, {"id": "PR", "name": "Promotional Cards"}],
+        "cards": [{"id": "grft-1", "name": "Teemo - Scout", "variant": "", "set": "GRFT"},
+                  {"id": "opp-034-298", "name": "Tryndamere - Barbarian", "variant": "", "set": "OPP"},
+                  {"id": "jdg-111-298", "name": "Heimerdinger - Inventor", "variant": "", "set": "JDG"},
+                  {"id": "pr-111a-298", "name": "Heimerdinger - Inventor", "variant": "Alt art", "set": "PR"}]}))
+    prices.main(site)
+    got = json.loads((site / "prices.json").read_text())["trend"]
+assert got == {"grft-1": 7.0, "opp-034-298": 0.55, "pr-111a-298": 39.21, "jdg-111-298": 298.75}, got
+print("PASS a small set leaves the rest of a shared expansion to the promos")
+print("PASS promo sets sharing a name are matched together, judge promos last")

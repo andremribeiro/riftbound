@@ -106,7 +106,7 @@ def main(site):
         by_set[c["set"]].append(c)
 
     promo = {s["id"] for s in data["sets"] if "Promotional" in s["name"]}
-    product_of, claimed = {}, set()
+    product_of, claimed, shared = {}, set(), set()
     for s in sorted(set(by_set) - promo, key=lambda s: -len(by_set[s])):
         names = {norm(c["name"]) for c in by_set[s]}
         overlap = lambda e: len(names & {norm(p["name"]) for p in by_exp[e]})
@@ -115,15 +115,19 @@ def main(site):
             print(f"WARN {s}: no Cardmarket expansion shares half its card names; left unpriced")
             continue
         claimed.add(exp)
+        # A bundle's few cards can sit in a promo expansion (Gift of the Rift's 6 among
+        # the 81 Origins promos): the products it doesn't take are the promo sets'.
+        if overlap(exp) < len({norm(p["name"]) for p in by_exp[exp]}) / 2:
+            shared.add(exp)
         product_of.update(pair(by_set[s], by_exp[exp], trend))
     # Promo cards are spread over many small expansions: match them against
-    # everything the main sets didn't claim, one promo set at a time.
-    rest = [p for e, ps in by_exp.items() if e not in claimed for p in ps]
-    for s in sorted(promo & set(by_set)):
-        got = pair(by_set[s], rest, trend)
-        product_of.update(got)
-        used = set(got.values())  # one product prices one card
-        rest = [p for p in rest if p["idProduct"] not in used]
+    # everything the main sets didn't claim, all promo sets at once, since one set
+    # tried before another would take the other's product of the same name.
+    used = set(product_of.values())
+    rest = [p for e, ps in by_exp.items() if e not in claimed or e in shared for p in ps if p["idProduct"] not in used]
+    # A judge promo comes after a card's other promos and is dearer, so it goes behind them.
+    judge = lambda c: {**c, "variant": c["variant"] or "Judge"} if c["set"] == "JDG" else c
+    product_of.update(pair([judge(c) for c in data["cards"] if c["set"] in promo], rest, trend))
 
     prices = {cid: trend[pid] for cid, pid in product_of.items() if pid in trend}
     # Cardmarket writes the offset as +0100, which Safari's date parser rejects.
