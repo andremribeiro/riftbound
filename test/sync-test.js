@@ -186,6 +186,11 @@ function legalDeck() {
       removeOne();
       await sleep(1000);
       ok("the card sheet removes a copy", server() === 6);
+      const hook = byId["ogn-242-298"];
+      hook.t.tile.querySelector(".art").click();
+      ok("a banned card says so on its tile and in its details", !!hook.t.tile.querySelector(".ban") && !!$("#card-body .banned") && !c.t.tile.querySelector(".ban"));
+      $("#card").close();
+      ok("every name on the ban list is a card", [...BANNED].every((k) => firstOf[k]));
       c.t.tile.querySelector(".art").click();
       const link = document.querySelector('#card-body a[href*="cardmarket.com"]');
       const term = (a) => new URL(a.href).searchParams.get("searchString");

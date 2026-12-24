@@ -180,6 +180,10 @@ select.chip { font-family: inherit; color: inherit; }
   position: absolute; left: 6px; bottom: 6px; padding: 0 8px; border-radius: 999px; line-height: 22px; pointer-events: none;
   background: #e9c46a; color: #3b2a05; font-size: 12px; font-weight: 650; box-shadow: 0 2px 8px rgb(0 0 0 / .25);
 }
+.ban {
+  position: absolute; right: 7px; top: 7px; padding: 0 8px; border-radius: 999px; line-height: 22px; pointer-events: none;
+  background: #b3261e; color: #fff; font-size: 12px; font-weight: 650;
+}
 .name { font-size: 13px; font-weight: 550; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .tile.missing .name { color: var(--ink-2); }
@@ -189,8 +193,9 @@ select.chip { font-family: inherit; color: inherit; }
   .add { right: 3px; bottom: 3px; width: 26px; height: 26px; font-size: 17px; line-height: 26px; }
   .meta { flex-direction: column; gap: 0; }
   .signed { left: 3px; bottom: 3px; padding: 0 5px; line-height: 18px; font-size: 10px; }
+  .ban { right: 3px; top: 3px; padding: 0 5px; line-height: 18px; font-size: 10px; }
 }
-@container (max-width: 80px) { .signed { display: none; } }  /* it would cover the add button; the card's details still say */
+@container (max-width: 80px) { .signed, .ban { display: none; } }  /* it would cover the add button; the card's details still say */
 @container (max-width: 60px) {  /* too narrow for set and price to read; the card's details still have them */
   .qty { top: 2px; left: 2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
   .add { right: 2px; bottom: 2px; width: 20px; height: 20px; font-size: 15px; line-height: 20px; }
@@ -212,7 +217,7 @@ select.chip { font-family: inherit; color: inherit; }
 .list .meta { grid-area: meta; justify-content: flex-start; gap: 10px; font-size: 13px; }
 .list .meta .price { margin-left: auto; }
 .list .rar { display: inline; }
-.list .signed { display: block; grid-area: tag; position: static; justify-self: start; margin-top: 3px; padding: 0 6px; line-height: 18px; font-size: 11px; box-shadow: none; }
+.list .signed, .list .ban { display: block; grid-area: tag; position: static; justify-self: start; margin-top: 3px; padding: 0 6px; line-height: 18px; font-size: 11px; box-shadow: none; }
 .list .qty { grid-area: qty; position: static; }
 .list .add { grid-area: add; position: static; width: 40px; height: 40px; line-height: 40px; box-shadow: none; border: 1px solid var(--line); }
 .list .set-h { padding: 20px 0 8px; }
@@ -275,6 +280,7 @@ dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
 .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .facts { display: grid; gap: 14px; min-width: 0; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.banned { color: var(--bad); font-weight: 600; }
 .tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--soft); font-size: 13px; }
 .rules { margin: 0; white-space: pre-line; line-height: 1.6; }
 .sym { display: inline-block; vertical-align: -3px; margin: 0 1px; }
@@ -609,7 +615,7 @@ const LABEL = /\s*\([^()]*\)\s*$/;
 // Standard ban list from the official rules hub, updated 23 Nov 2026. It changes; edit it here.
 const BANNED = new Set(["Called Shot", "Ekko, Recurrent", "Draven, Vanquisher", "Fight or Flight", "Scrapheap", "Stealthy Pursuer",
   "Stacked Deck", "Riven, Broken Blade", "Zhonya's Hourglass", "Stellacorn Herder", "Nocturne, Horrifying", "Rhasa the Sunderer",
-  "Brynhir Thundersong", "Dazzling Aurora", "Baited Hook", "The Arena's Greatest", "Aspirant's Climb", "Dreaming Tree",
+  "Brynhir Thundersong", "Dazzling Aurora", "Baited Hook", "The Arena's Greatest", "Aspirant's Climb", "The Dreaming Tree",
   "Obelisk of Power", "Reaver's Row", "Star Spring", "Emperor's Dais"].map((n) => nameKey(n)));
 
 // Cards with the same name are the same card for deck rules (Core Rules 103.2.b),
@@ -753,6 +759,7 @@ function makeTile(c, label) {
   frame.append(art, qtyEl, add);
   // A signature shown with its unsigned printing's picture (build.py, borrow_art): say it's the signed card.
   if (c.artFrom && c.variant === "Signature") frame.append(el("span", "signed", "Signed"));
+  if (BANNED.has(nameKey(c.name))) frame.append(el("span", "ban", "Banned"));
   const meta = el("div", "meta");
   meta.append(el("span", "", `${c.set} ${c.no}`), el("span", "rar", [c.rarity, c.variant].filter(Boolean).join(", ")), el("span", "price", euro(prices[c.id])));
   tile.append(frame, el("div", "name", c.name), meta);
@@ -1166,6 +1173,7 @@ function renderCard() {
   if (c.variant) tags.append(el("span", "tag", c.variant));
   for (const d of c.domain) tags.append(domainTag(d));
   facts.append(tags);
+  if (BANNED.has(nameKey(c.name))) facts.append(el("p", "banned", "Banned in Standard"));
   const stats = [["Cost", c.cost], ["Might", c.might], ["Power", c.power]].filter(([, v]) => v != null);
   if (stats.length) facts.append(el("p", "muted", stats.map(([k, v]) => `${k} ${v}`).join(", ")));
   if (c.text) facts.append(rulesText(c.text));
