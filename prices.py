@@ -2,7 +2,7 @@
 
 Run:  python3 prices.py [site_dir]      (stdlib only; the deploy workflow runs it daily)
 Writes <site_dir>/prices.json: {"updated": ..., "trend": {card id: euros}}: the
-non-foil trend price, or the foil trend for cards that only trade as foil.
+non-foil trend price, or the foil trend for cards sold only as foils.
 
 Cardmarket publishes the price guide once a day and its files carry no CORS
 headers, so the page can't fetch them itself. The product list has names and
@@ -53,6 +53,13 @@ def norm(name):
     return re.sub(r"\s+", " ", name.replace(" - ", ", ")).strip()
 
 
+def price(g):
+    # Rares and up are printed only as foils, yet the guide keeps a non-foil trend
+    # for them (Baited Hook: 31.28, while its foils sell for 5.43). Only "avg" tells:
+    # it is empty when the card has no non-foil version on sale.
+    return g.get("trend") if g.get("avg") else g.get("trend-foil")
+
+
 def pair(cards, products, trend):
     """{card id: product id} for every name both sides list the same number of
     times, counting either all of Cardmarket's products or the ones from release."""
@@ -89,8 +96,6 @@ def main(site):
     data = json.loads((site / "cards.json").read_text())
     products = get_json(f"{CM}/productList/products_singles_{GAME}.json")["products"]
     guide = get_json(f"{CM}/priceGuide/price_guide_{GAME}.json")
-    # Many newer cards only trade as foil: no non-foil trend (0), but a foil one.
-    price = lambda g: g.get("trend") or g.get("trend-foil")
     trend = {g["idProduct"]: price(g) for g in guide["priceGuides"] if price(g)}
 
     by_exp = defaultdict(list)

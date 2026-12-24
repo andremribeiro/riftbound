@@ -53,3 +53,12 @@ products = [{"idProduct": i, "name": "Baron Nashor", "dateAdded": "2026-04-17 10
 got = prices.pair(cards, products, {884131: 16.33, 884132: 23.32, 884237: 1321.32})
 assert got == {"unl-147-219": 884131, "unl-147a-219": 884132, "unl-238-219": 884237}, got
 print("PASS a bracketed name suffix doesn't keep a printing out of its group")
+
+# Rares and up are printed only as foils. The guide still carries a non-foil trend
+# for them, left from mislabelled sales, but no current non-foil average.
+hook = {"idProduct": 847425, "avg": None, "low": 3.44, "trend": 31.28, "avg30": 30.92, "trend-foil": 5.43}
+assert prices.price(hook) == 5.43, prices.price(hook)
+assert prices.price({"avg": 1.29, "trend": 1.32, "trend-foil": 2.81}) == 1.32
+assert prices.price({"avg": 14.99, "trend": 14.99, "trend-foil": 0}) == 14.99
+assert not prices.price({"avg": None, "trend": 9.0, "trend-foil": 0})
+print("PASS a foil-only card takes its foil trend, not the stale non-foil one")
