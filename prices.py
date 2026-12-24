@@ -30,7 +30,23 @@ from pathlib import Path
 
 CM = "https://downloads.s3.cardmarket.com/productCatalog"
 GAME = 22  # Riftbound's game id on Cardmarket
-RANK = {"": 0, "Alt art": 1, "Overnumbered": 2, "Signature": 3}
+RANK = {"": 0, "Alt art": 1, "Overnumbered": 2, "Signature": 3, "Top 8": 4, "Champion": 5,
+        # Not rarity but the order Cardmarket added them: the player bundle came out last.
+        "T1 Worlds Champion Signature Edition Bundle": 6, "Serial Numbered": 7, "T1 Worlds Champion Player Bundle": 8}
+# The six runes are printed again in every set, so names can't tell them apart. Each
+# series was listed on one day: set -> letter after the rune's number -> (expansion, day).
+RUNES = {
+    "sfd": {"": (6399, "2026-02-10"), "a": (6399, "2026-02-07"), "b": (6483, "2026-02-24")},
+    "unl": {"": (6491, "2026-05-21"), "a": (6491, "2026-04-29"), "b": (6567, "2026-06-08"), "c": (6567, "2026-08-25")},
+    "ven": {"": (6587, "2026-07-20"), "a": (6587, "2026-07-21"), "b": (6588, "2026-07-21")},
+    "rad": {"": (6659, "2026-10-14"), "a": (6659, "2026-10-14"), "b": (6921, "2026-10-17")},
+    "grft": {"c": (6921, "2026-12-08")},
+}
+# Cards the order-based pairing can't settle, checked by hand against TCGplayer's prices.
+PINNED = {
+    "rad-045-167": 917250, "rad-045a-167": 917249,  # K'Sante, Dauntless: listed alt art first
+    "rad-151-167": 917352, "rad-174-167": 917374, "rad-174*-167": 917490,  # Seraphine: two later promos in the same expansion
+}
 RELEASE_DAYS = 30  # a set's printings are listed within days of release; reprints come months later
 
 
@@ -50,7 +66,8 @@ def norm(name):
     # Cardmarket's names carry no brackets, so a bracketed suffix on ours
     # ("(Signature)", "(Ultimate)") can only keep a printing out of its group.
     name = re.sub(r"(\s*\([^)]*\))+\s*$", "", name.lower())
-    return re.sub(r"\s+", " ", name.replace(" - ", ", ")).strip()
+    # They also differ in punctuation: "Lillia Fae Fawn", "Ziggs, Short Fused".
+    return re.sub(r"[\s,-]+", " ", name).strip()
 
 
 def price(g):
@@ -70,9 +87,9 @@ def pair(cards, products, trend):
         theirs[norm(p["name"])].append(p)
     for name, cs in ours.items():
         # Cardmarket adds a card's printings in rarity order (standard, alt art,
-        # overnumbered, signature), so ours are put in that order too; collector
+        # special art, overnumbered, signature), so ours are put in that order too; collector
         # order alone puts a signature (229*) before its overnumbered twin (229).
-        cs = sorted(cs, key=lambda c: RANK.get(c["variant"], len(RANK)))
+        cs = sorted(cs, key=lambda c: 1.5 if "-sp" in c["id"] else RANK.get(c["variant"], len(RANK)))
         ps = sorted(theirs.get(name, []), key=lambda p: p["idProduct"])
         if len(ps) != len(cs) and ps:
             added = lambda p: datetime.fromisoformat(p["dateAdded"])
@@ -101,12 +118,21 @@ def main(site):
     by_exp = defaultdict(list)
     for p in products:
         by_exp[p["idExpansion"]].append(p)
-    by_set = defaultdict(list)
+    product_of = {c["id"]: PINNED[c["id"]] for c in data["cards"] if c["id"] in PINNED}
+    by_set, runes = defaultdict(list), defaultdict(list)
     for c in data["cards"]:  # list order is collector order
-        by_set[c["set"]].append(c)
+        rune = re.fullmatch(r"([a-z]+)-r\d\d([a-c]?)", c["id"])
+        if rune and rune[1] in RUNES:
+            runes[RUNES[rune[1]][rune[2]]].append(c)
+        # Cardmarket doesn't mark a listing as oversized, so such a card would take the
+        # price of the normal-sized promo it copies.
+        elif not c["id"].endswith("|oversized") and c["id"] not in PINNED:
+            by_set[c["set"]].append(c)
 
     promo = {s["id"] for s in data["sets"] if "Promotional" in s["name"]}
-    product_of, claimed, shared = {}, set(), set()
+    claimed = set()
+    for (exp, day), cs in runes.items():
+        product_of.update(pair(cs, [p for p in by_exp[exp] if p["dateAdded"].startswith(day)], trend))
     for s in sorted(set(by_set) - promo, key=lambda s: -len(by_set[s])):
         names = {norm(c["name"]) for c in by_set[s]}
         overlap = lambda e: len(names & {norm(p["name"]) for p in by_exp[e]})
@@ -115,27 +141,23 @@ def main(site):
             print(f"WARN {s}: no Cardmarket expansion shares half its card names; left unpriced")
             continue
         claimed.add(exp)
-        # A bundle's few cards can sit in a promo expansion (Gift of the Rift's 6 among
-        # the 81 Origins promos): the products it doesn't take are the promo sets'.
-        if overlap(exp) < len({norm(p["name"]) for p in by_exp[exp]}) / 2:
-            shared.add(exp)
         product_of.update(pair(by_set[s], by_exp[exp], trend))
     # Promo cards are spread over many small expansions: match them against
     # everything the main sets didn't claim, all promo sets at once, since one set
     # tried before another would take the other's product of the same name.
     used = set(product_of.values())
-    rest = [p for e, ps in by_exp.items() if e not in claimed or e in shared for p in ps if p["idProduct"] not in used]
+    rest = [p for e, ps in by_exp.items() if e not in claimed for p in ps if p["idProduct"] not in used]
     # A judge promo comes after a card's other promos and is dearer, so it goes behind them.
     judge = lambda c: {**c, "variant": c["variant"] or "Judge"} if c["set"] == "JDG" else c
-    product_of.update(pair([judge(c) for c in data["cards"] if c["set"] in promo], rest, trend))
+    product_of.update(pair([judge(c) for s in sorted(promo & set(by_set)) for c in by_set[s]], rest, trend))
 
     prices = {cid: trend[pid] for cid, pid in product_of.items() if pid in trend}
     # Cardmarket writes the offset as +0100, which Safari's date parser rejects.
     updated = datetime.strptime(guide["createdAt"], "%Y-%m-%dT%H:%M:%S%z").isoformat()
     (site / "prices.json").write_text(json.dumps({"updated": updated, "trend": prices}, separators=(",", ":")))
-    for s in by_set:
-        n = sum(1 for c in by_set[s] if c["id"] in prices)
-        print(f"{s}: {n}/{len(by_set[s])} priced")
+    for s in data["sets"]:
+        ids = [c["id"] for c in data["cards"] if c["set"] == s["id"]]
+        print(f"{s['id']}: {sum(i in prices for i in ids)}/{len(ids)} priced")
     print(f"{len(prices)}/{len(data['cards'])} cards priced, guide of {updated}")
 
 

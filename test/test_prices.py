@@ -65,29 +65,65 @@ assert prices.price({"avg": 14.99, "trend": 14.99, "trend-foil": 0}) == 14.99
 assert not prices.price({"avg": None, "trend": 9.0, "trend-foil": 0})
 print("PASS a foil-only card takes its foil trend, not the stale non-foil one")
 
-# A small bundle set shares an expansion with other promos: it must take only its own
-# products, or the promo beside it pairs with a later, dearer reissue elsewhere.
+# Bundle sets share names with the promos: they must not take a promo's product, or
+# the promo pairs with a later, dearer reissue elsewhere.
 product = lambda i, name, exp, day: {"idProduct": i, "name": name, "idExpansion": exp, "dateAdded": f"{day} 10:00:00"}
 files = {
     "productList": {"products": [
         product(1, "Teemo, Scout", 6322, "2025-09-19"), product(2, "Tryndamere, Barbarian", 6322, "2025-11-24"),
         product(3, "Discipline", 6322, "2025-10-30"), product(4, "Tryndamere, Barbarian", 6480, "2026-11-24"),
-        product(5, "Heimerdinger, Inventor", 6322, "2025-11-20"), product(6, "Heimerdinger, Inventor", 6480, "2025-12-01")]},
+        product(5, "Heimerdinger, Inventor", 6322, "2025-11-20"), product(6, "Heimerdinger, Inventor", 6480, "2025-12-01"),
+        product(7, "Fury Rune", 6322, "2025-10-30"), product(8, "Fury Rune", 6921, "2026-12-08"),
+        product(9, "Fury Rune", 6399, "2026-02-07"), product(10, "Fury Rune", 6399, "2026-02-10")]},
     "priceGuide": {"createdAt": "2026-12-24T02:42:21+0100", "priceGuides": [
-        {"idProduct": i, "avg": None, "trend-foil": t} for i, t in ((1, 7.0), (2, 0.55), (3, 3.32), (4, 59.99), (5, 39.21), (6, 298.75))]},
+        {"idProduct": i, "avg": None, "trend-foil": t} for i, t in ((1, 7.0), (2, 0.55), (3, 3.32), (4, 59.99), (5, 39.21), (6, 298.75), (7, 2.87), (8, 0.64), (9, 2.54), (10, 0.07))]},
 }
 prices.get_json = lambda url: files[url.split("/")[-2]]
 with tempfile.TemporaryDirectory() as tmp:
     site = pathlib.Path(tmp)
     (site / "cards.json").write_text(json.dumps({
-        "sets": [{"id": "GRFT", "name": "Gift of the Rift Bundle"}, {"id": "OPP", "name": "Organized Play Promotional Cards"},
+        "sets": [{"id": "RWB", "name": "Riftbound Worlds Bundle 2025"}, {"id": "GRFT", "name": "Gift of the Rift Bundle"}, {"id": "OPP", "name": "Organized Play Promotional Cards"},
                  {"id": "JDG", "name": "Judge Promotional Cards"}, {"id": "PR", "name": "Promotional Cards"}],
-        "cards": [{"id": "grft-1", "name": "Teemo - Scout", "variant": "", "set": "GRFT"},
+        "cards": [{"id": "rwb-1|oversized", "name": "Tryndamere - Barbarian", "variant": "Alt art", "set": "RWB"},
+                  {"id": "grft-r01c", "name": "Fury Rune", "variant": "Alt art", "set": "GRFT"},
+                  {"id": "sfd-r01", "name": "Fury Rune", "variant": "", "set": "SFD"},
+                  {"id": "sfd-r01a", "name": "Fury Rune", "variant": "Alt art", "set": "SFD"},
                   {"id": "opp-034-298", "name": "Tryndamere - Barbarian", "variant": "", "set": "OPP"},
                   {"id": "jdg-111-298", "name": "Heimerdinger - Inventor", "variant": "", "set": "JDG"},
                   {"id": "pr-111a-298", "name": "Heimerdinger - Inventor", "variant": "Alt art", "set": "PR"}]}))
     prices.main(site)
     got = json.loads((site / "prices.json").read_text())["trend"]
-assert got == {"grft-1": 7.0, "opp-034-298": 0.55, "pr-111a-298": 39.21, "jdg-111-298": 298.75}, got
-print("PASS a small set leaves the rest of a shared expansion to the promos")
+assert got == {"grft-r01c": 0.64, "sfd-r01": 0.07, "sfd-r01a": 2.54, "opp-034-298": 0.55, "pr-111a-298": 39.21, "jdg-111-298": 298.75}, got
+print("PASS an oversized card stays unpriced and leaves the promo its product")
+print("PASS each rune takes the price of its own series")
 print("PASS promo sets sharing a name are matched together, judge promos last")
+
+# The T1 bundles are the exception to rarity order: Cardmarket added the signature
+# edition's cards (plain, then serial numbered) months before the cheap player bundle's.
+bundle, signature = "T1 Worlds Champion Player Bundle", "T1 Worlds Champion Signature Edition Bundle"
+cards = [{"id": v, "name": "Ambessa, The Wolf", "variant": v} for v in (bundle, "Serial Numbered", signature)]
+products = [{"idProduct": i, "name": "Ambessa, The Wolf", "dateAdded": d} for i, d in (
+    (904070, "2026-08-21 14:39:01"), (904071, "2026-08-21 14:40:34"), (923947, "2026-11-16 18:45:25"))]
+got = prices.pair(cards, products, {904070: 149.25, 904071: 1113.52, 923947: 9.13})
+assert got == {signature: 904070, "Serial Numbered": 904071, bundle: 923947}, got
+print("PASS the T1 bundles pair in the order Cardmarket added them")
+
+# Cardmarket lists a Top 8 promo before the Champion one, which is far rarer.
+cards = [{"id": v, "name": "Kayle, Justified", "variant": v} for v in ("Champion", "Top 8")]
+products = [{"idProduct": i, "name": "Kayle, Justified", "dateAdded": "2026-09-02 14:55:00"} for i in (905991, 906095)]
+got = prices.pair(cards, products, {905991: 1.16, 906095: 28.38})
+assert got == {"Top 8": 905991, "Champion": 906095}, got
+print("PASS a Top 8 promo pairs before the Champion one")
+
+# Radiance's K/DA special arts (sp) carry no variant, but Cardmarket added them after the alt art.
+cards = [{"id": i, "name": "Evelynn, In Control", "variant": v} for i, v in (
+    ("rad-109-167", ""), ("rad-sp3-005", ""), ("rad-109a-167", "Alt art"))]
+products = [{"idProduct": i, "name": "Evelynn, In Control", "dateAdded": "2026-10-13 19:18:00"} for i in (917310, 917311, 917461)]
+got = prices.pair(cards, products, {917310: 0.09, 917311: 2.61, 917461: 12.52})
+assert got == {"rad-109-167": 917310, "rad-109a-167": 917311, "rad-sp3-005": 917461}, got
+print("PASS a special art pairs after the alternate art")
+
+assert prices.norm("Lillia - Fae Fawn (Alternate Art)") == prices.norm("Lillia Fae Fawn")
+assert prices.norm("Ziggs, Short-Fused") == prices.norm("Ziggs, Short Fused")
+assert prices.norm("Mech // Gold") != prices.norm("Mech // Buff")
+print("PASS punctuation Cardmarket writes differently doesn't hide a card")
