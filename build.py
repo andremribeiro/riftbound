@@ -235,6 +235,8 @@ CORRECTIONS = {
     # Riftcodex puts Kennen's Yordle tag in front of the name.
     "ven-155-166": {"name": "Kennen - Heart of the Tempest"},
     "ven-197-166": {"name": "Kennen - Heart of the Tempest (Overnumbered)"},
+    # Riftcodex leaves the champion out of the name.
+    "ven-194-166": {"name": "Jayce, Defender of Tomorrow"},
     # Riot's gallery says Body; the card's frame is Fury red, and Fury decks play it.
     "rad-003-167": {"domain": ["Fury"]},
 }
